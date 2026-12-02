@@ -1,0 +1,633 @@
+{
+  "date": "2026-12-02",
+  "github": [
+    {
+      "title": "samuelgursky/davinci-resolve-mcp",
+      "slug": "samuelgursky-davinci-resolve-mcp",
+      "url": "https://github.com/samuelgursky/davinci-resolve-mcp",
+      "abstract": "DaVinci Resolve MCP Server English | 簡體中文 | 繁體中文 A Model Context Protocol (MCP) server that lets AI assistants control DaVinci Resolve Studio through the official Scripting API. It provides full API coverage plus guarded workflow helpers for editing, media pool organization, render setup, review markers, grading, Fusion, Fairlight, project lifecycle tasks, extension authoring, and source-safe media analysis. A local browser control panel ships with the server for inspecting Resolve state, running source-safe analysis, drilling into analyzed clips and shots, and editing analysis output inline. See the Control Panel Guide for the full tour. Quick Start npx davinci-resolve-mcp setup Before connecting, open DaVinci Resolve Studio and set Preferences > General > External scripting using to Local . (On the free edition that preference does not help — see Free edition below.) The npm launcher installs a managed copy under your user application-data directory, then runs the universal Python installer. The installer creates a virtual environment, detects Resolve paths, and can configure Claude Desktop, Claude Code, Cursor, VS Code, Windsurf, Zed, Continue, Cline, Roo Code, OpenCode, Codex CLI, and JetBrains IDEs. For source installs: git clone https://github.com/samuelgursky/davinci-resolve-mcp.git cd davinci-resolve-mcp\npython install.py For platform paths, client-specific config, and manual setup, see Installation and Configuration . The installer and server check the latest GitHub release for MCP updates. Checks are best-effort and throttled; the server never blocks MCP startup for a prompt. The installer can prompt, snooze, ignore a release, disable checks, or apply an opt-in safe auto-update for clean git checkouts. Agent skills marketplace Primary entry: .agents/plugins/marketplace.json for Codex; Claude Code reads .claude-plugin/marketplace.json ( Claude Code marketplace reference ).\nBoth install the user-facing domain skills under plugins/davinci-resolve-mcp/skills/ (standalone copies of .agents/skills/ ,\nexcluding maintainer-only skills such as release-check ; doc links are rewritten\nto absolute GitHub URLs so they work outside a checkout) plus the live and\nadvanced MCP servers from plugins/davinci-resolve-mcp/ . After editing a\ncanonical skill, refresh the plugin copies with python scripts/agent-rules/sync_plugin_skills.py . Tested install clients: Claude Code and Codex. codex plugin marketplace add samuelgursky/davinci-resolve-mcp\ncodex plugin add davinci-resolve-mcp@davinci-resolve-mcp\n\nclaude plugin marketplace add samuelgursky/davinci-resolve-mcp\nclaude plugin install davinci-resolve-mcp@davinci-resolve-mcp Free edition (in-app bridge) Blackmagic gates external scripting to Studio: on the free edition scriptapp(\"Resolve\") refuses a foreign process, whatever the preference says.\nThrough Resolve 21.0.x the Workspace ▸ Scripts menu was not gated — a script\nlaunched from it is handed the live resolve object (measured on free 21.0.3.7) —\nso the server can reach the free edition through a small script that runs inside Resolve and re-exports it over an authenticated loopback listener. Resolve 21.1\nmoved Python scripting to Studio. On free 21.1 the Scripts menu no longer lists .py files at all (reported on Fedora 44 in #203; a Lua script in the same folder\nlists normally). Whether the Console still runs Python there is unconfirmed, so\ntreat the bridge as a 21.0.x path until that is measured. python scripts/install_resolve_bridge.py # restart Resolve, open a project, then: Workspace > Scripts > resolve_bridge The installer and MCP client use ~/.config/davinci-resolve-mcp/bridge.json by default. To keep the authenticated bridge config elsewhere, set DAVINCI_RESOLVE_BRIDGE_CONFIG while running the installer and in the MCP\nclient environment; both sides will use that path. Once that listener is running it is used automatically whenever external\nscripting is unavailable — no environment variable required. Setting DAVINCI_RESOLVE_BRIDGE=1 forces the bridge instead: it becomes the only\ntransport tried, so a bridge that stops answering reports its own fault rather\nthan quietly falling back to another transport. Use it when the bridge is the\npath you intend to depend on. On macOS , Resolve looks for Python 3 in exactly two places: the PYTHON3HOME environment variable, then /usr/local/bin/python3 . Homebrew,\npyenv, uv and conda land in neither, so the script silently never appears in the\nmenu. A python.org install works because its installer creates /usr/local/bin/python3 — but you do not need one: point Resolve at the\ninterpreter you already have, no sudo required. launchctl setenv PYTHON3HOME \" $( python3 -c ' import sys; print(sys.prefix) ' ) \" Use launchctl setenv , not export — Resolve is launched from the Dock and\nnever sees your shell's environment. Restart Resolve afterwards. A Lua canary is\ninstalled alongside so you can tell \"Python not detected\" apart from a wrong\nfolder. Two things that bite (#182). The prefix must contain both lib/libpython3.X.dylib and bin/python3 under that exact unversioned name — Homebrew's framework builds often ship only bin/python3.13 , which is\nhalf a Python as far as Resolve is concerned, and the installer's preflight now\nsays so instead of reporting a usable prefix. And launchctl setenv does not\nsurvive a reboot ; if scripts stop listing weeks later with no error, that is\nwhy. For something persistent, put an interpreter where Resolve already looks\n(this one needs sudo , and check that /usr/local/bin does not precede your\nnormal Python on PATH ): sudo ln -s \" $( command -v python3 ) \" /usr/local/bin/python3 Validated on free 21.0.3.7 and Studio 19.1.3.7, both macOS. The Windows paths\nadded in v2.70.1 (issue #106) shipped unverified; reports on free 21.0.1.11\n(issue #109) and free 21.0.3.7 (issue #112) have since shown the bridge\ninstalling, listing and serving from both %PROGRAMDATA% and %APPDATA% on\nWindows 11, so those paths are now confirmed rather than assumed. Linux is\nconfirmed as well: a report on free 20.3.2.9 (issue #129, Fedora 43) shows the\nbridge installing to ~/.local/share/DaVinciResolve/Fusion/Scripts/Utility ,\nlisting against the system Python — Linux has none of this discovery problem —\nand serving end-to-end. No platform now rests on an assumption: macOS was\nvalidated directly, Windows and Linux on user reports. Note that the bridge holds its port for as long as it serves. Before v2.70.3 a\nWindows bridge could outlive Resolve and block the next session's listener; if\nyou are on an older build and a bridge stops answering, check for a stale fuscript.exe still holding the port. This is the documented in-app path, not a licence circumvention, but Blackmagic\ncould close it — treat it as a supported-until-it-is-not tier. Loopback only,\nHMAC-signed requests, one-use nonces. Local Control Panel Launch the single-user local control panel from the repository root: venv/bin/python -m src.control_panel The command starts a loopback-only server and opens the control panel in your browser at a URL that carries a per-launch access token ( http://127.0.0.1:8765/#token=… ) — use that exact URL; the panel refuses requests without it. To have an AI coding agent do this, ask: \"Open the Resolve MCP control panel for this repo.\" Agents should use venv/bin/python -m src.control_panel unless your Python environment is already active. Persisted analysis jobs refresh the local search index automatically after successful slices; the manual Build Index action is for rebuilding from existing reports. Server Modes Mode Entry point Tools Best for Compound src/server.py 37 Default mode for most assistants. Related Resolve operations are grouped behind action parameters to keep context usage low. Full / granular src/server.py --full or src/resolve_mcp_server.py 390 Power users who want one MCP tool per Resolve API method. The compound server is recommended unless you specifically need the granular one-tool-per-method surface.",
+      "stars_today": 21,
+      "language": "Python"
+    },
+    {
+      "title": "chrisryugj/kordoc",
+      "slug": "chrisryugj-kordoc",
+      "url": "https://github.com/chrisryugj/kordoc",
+      "abstract": "kordoc 모두 파싱해버리겠다. 대한민국에서 둘째가라면 서러울 문서지옥. 거기서 7년 버틴 공무원이 만들었습니다. 한국 공문서를 AI가 읽고 쓸 수 있게 합니다. HWP 3.x·5.x, HWPX, HWPML, PDF, XLS·XLSX, DOCX, PPTX, 이미지(PNG·JPG·WebP·TIFF·GIF·BMP·AVIF·HEIC·PCX)를 Markdown과 구조화 데이터로 바꾸고, Markdown에서 HWPX·HWP 공문서를 만듭니다. 라이브러리·CLI·HTTP API·MCP 서버로 씁니다. English · Türkçe · 상세 사용법 · 벤치마크 · 변경 이력 같은 법령 별표 한 건을 HWP·HWPX·PDF·스캔 이미지로 넣은 실제 출력입니다. 네 경우 모두 병합 칸( rowspan · colspan )을 같은 짜임의 표로 읽습니다. 스캔 이미지는 OCR이 자동으로 켜집니다. 📊 PDF 공개 벤치 종합 0.965 : opendataloader-bench 200문서, 공개 리더보드(2026-09-29 기록) 12개 파서보다 높은 점수(4.24.50 측정). 측정 조건 🇰🇷 한국 공문서 표 구조 100% : 원본 HWPX 2,424문서의 보이는 표 10,344개 전부 구조 일치 . 검증 결과 🧩 Claude 플러그인 디렉터리 게시 : 설치 1,700건 이상 (2026. 11. 14. 집계). 공식 MCP 레지스트리에도 등록돼 있습니다. 쓸모 있었다면 GitHub ⭐ 하나 눌러주세요. 다른 사람이 이 도구를 찾는 데 도움이 됩니다. 영상: 공개 벤치 측정 과정 (2026-09-27 판, 1분 31초) · 양식 일괄 채우기 시연 목차 : 설치 · 빠른 시작 · 주요 기능 · 검증 결과 · 최근 업데이트 · 자주 묻는 질문 · 문서·보안 설치 Node.js 20 이상 · macOS / Linux / Windows npm install kordoc CLI는 설치 없이 npx kordoc 으로 실행합니다. PDF 글은 패키지에 든 wasm 엔진으로 읽습니다. OCR·그림 형식 변환·QR 읽기 의존성은 기본으로 설치되며, --omit=optional 로 빼면 해당 기능이 제한됩니다. AI 에이전트에 연결 쓰는 곳 방법 Claude Desktop·Claude Code·Cursor·Codex 등 npx -y kordoc setup : 설치된 클라이언트를 찾아 MCP를 등록합니다 VS Code·Cursor 아래 단추로 등록합니다 Claude Code 플러그인 /plugin marketplace add chrisryugj/kordoc 뒤 /plugin install kordoc@kordoc Claude 앱 플러그인 디렉터리에서 kordoc을 찾아 설치합니다 그 밖의 MCP 클라이언트 공식 MCP 레지스트리 io.github.chrisryugj/kordoc 또는 수동 등록 클라이언트를 다시 시작하면 파싱·비교·생성·검수·렌더 등 22개 도구 를 씁니다. 등록이 안 되면 수동 MCP 등록과 설치 문제 해결 을 보세요. 빠른 시작 CLI npx kordoc 문서.hwpx -o 문서.md\nnpx kordoc * .pdf --jobs 4 -d ./결과\nnpx kordoc 문서.pdf --format json --pages 1-3\nnpx kordoc 스캔본.pdf --ocr -o 스캔본.md\nnpx kordoc generate 보고서.md --preset 보고서 -o 보고서.hwpx\nnpx kordoc to-hwpx 문서.hwp -o 문서.hwpx\nnpx kordoc to-hwpx ./옛문서 # 폴더째(하위 폴더까지): 각 파일 옆에 .hwpx, 이미 있으면 건너뜀 npx kordoc 문서.pdf -o 문서.hwpx # PDF·DOCX 등도 읽은 내용으로 HWPX (그림 포함) npx kordoc pack build 보고서1.hwpx 보고서2.hwpx 보고서3.hwpx --name 광양시 -o 광양시.kpack # 기관팩 (docs/agency-pack.md) npx kordoc generate 새보고서.md --pack 광양시.kpack -o 새보고서.hwpx\nnpx kordoc fill --template gian -j 값.json -o 기안문.hwpx\nnpx kordoc lint 보고서.hwpx --gate --preset 보고서 --jobs 는 파일 단위 병렬 변환이며 메모리 사용도 늘어납니다. 병렬 변환 안내 JavaScript / TypeScript import { parse , markdownToHwpx } from \"kordoc\" import { writeFile } from \"node:fs/promises\" const result = await parse ( \"문서.hwpx\" ) if ( result . success ) { console . log ( result . markdown ) // result.blocks: 구조화 데이터, result.metadata: 문서 정보 } const hwpx = await markdownToHwpx ( \"# 추진계획\\n\\n본문\" , { gongmun : { preset : \"보고서\" } , } ) await writeFile ( \"보고서.hwpx\" , Buffer . from ( hwpx ) ) 파싱 옵션·API·양식·렌더 예제 · Python·Java에서는 Python SDK · Java SDK 주요 기능 읽기 : 문서 → Markdown·IR·쪽별 본문·RAG 청크, 로컬 OCR(손글씨 인식 포함), 그림 속 QR 값( --qr-codes ), 그림 형식 통일( --image-format png|webp ), 차트 값은 표로·SmartArt는 목록으로( --charts , HWP·HWPX·DOCX·PPTX·XLSX) 비교·편집 : 블록·셀 단위 비교, HWPX·HWP 서식 보존 패치, 견본 서식 그대로 새 내용 쓰기 작성 : Markdown → HWPX·HWP(HWP는 npm install @rhwp/core 뒤 -o 문서.hwp ), 공문서 프리셋·부서 서식 견본( --template )·보고서 PDF 모양 따르기( --layout ), 목차 쪽 번호, 표·수식·차트 변환 : HWP 5.x → HWPX 서식 그대로(글꼴·문단 모양·표·그림·도형·수식·머리말·각주·차트, 배포용·변경 추적 문서 포함). PDF·DOCX 등은 -o 문서.hwpx 로 읽은 내용을 HWPX로 기관팩 : 우리 기관 문서 몇 건으로 서식 묶음( .kpack )을 만들어 그 서식대로 새 문서 작성 양식 : 필드·누름틀 채우기, 표준 기안문 2종, 도장 날인 검수 : 표기법·공공언어, 구성·AI 문체 게이트, 예산 산출근거 검산, 열린 문서 블록 단위 검수( lint-blocks ) 보기·보안 : HWPX·HWP 미리보기·영역 추출, 개인정보 마스킹(인명·주소는 학습 모델 opt-in --model ) 서식 보존 패치용 Markdown은 --keep-layout-tables 로 추출합니다. 적용하지 못한 편집은 건너뛴 사유로 보고합니다. 서식 보존 편집 · CLI 전체 검증 결과 고정 코퍼스와 참조 기준으로 측정한 결과입니다. 측정판: 기본 4.22.14(2026-10-19) · 렌더 배치·별표 4.24.24(2026-10-30) · HWP → HWPX 변환 4.24.29(2026-10-31) · OCR 4.24.32(2026-11-01) · PDF 표 4.24.35(2026-11-01) · PDF 글·opendataloader-bench 기본값과 OCR 켬 4.24.50(2026-11-07) · KoOCR-Bench 4.24.68. 대상 규모 결과 HWPX 2,424문서 · 10,344표 표 구조 일치 10,344/10,344 · 100% HWP 5.x ↔ HWPX 1,130쌍 · 4,314표 짝 문서의 표 구조 일치 100% HWP 5.x → HWPX 변환 한글 저장 짝 264쌍 (속성 대조 232쌍) 속성 일치 99.21% · 완전 일치 69/232 · 글 264/264 · 한글 화면 대조 80문서 PDF 글 744쌍 글자 재현율 99.887% · 정확도 99.685% · 읽기 순서 99.398% · 어절 F1 99.131% PDF 표 708쌍 · 2,331표 표 탐지 99.83% · 구조 일치 98.24% · 칸 F1 0.9919 HWPX 재조판 다중줄 25,187문단 (12개 폴더) 모든 줄 시작 일치 24,941/25,187 · 99.02% PDF 중첩표 (텍스트층) 29문서 · 101표 구조·칸 내용 101/101 · 100% 법령 별표 272건 · 346표 HWP 346/346 , PDF 343/346 · 99.13% PDF 전체 1,911문서 중 1,729건 채점 글 커버리지 99.80% OCR 53문서 · 102쪽 · 65표 CER 0.0237 · 글자 재현율 99.33% · 표 구조 일치 33/65 KoOCR-Bench v2.0c (외부) 공개 877쪽 (표·글·손글씨·순서) 종합 기본값 0.906 · 표 0.916 · 손글씨 0.921 · 순서 0.914 · 제목 재현율 0.930 opendataloader-bench PDF 200문서 종합 기본값 0.965 · ocr: true 0.967 · OCR 끔 0.939 (4.22.14) HWPX 렌더 배치 한컴 PDF 짝 1,565문서(쪽 수 일치 1,508) · 글 조각 111,480 · 그림 4,300 글 위치(±1.5pt) 106,904 · 95.9% · 그림 위치(±2pt) 4,213 · 98.0% 표 구조 점수와 셀 내용·화면 재현은 별도 지표입니다. 중첩표 100%는 위 101표에 한정하며 전체 PDF·조판의 완전 일치를 뜻하지 않습니다. 채점 범위·제외 기준·옵션별 수치·재현 방법은 벤치마크 상세 에 있습니다. 최근 업데이트 최신 배포: 4.25.39 · 2026-12-02 버전 바뀐 점 실측 변화 4.25.39 4.25.38 에서 원문자 번호 머리 칸만 나란한 표 머리 행(\"① 업무명 ② 성과목표\")의 옆 머리 칸을 값으로 짝짓던 것을 고쳐 아래 칸을 값으로 잡습니다. 문단 스타일 제목으로 나온 입력란 줄(\"발주기관: …\")도 양식 필드로 잡습니다 4.25.38 양식 필드 인식이 원문자 번호 항목명(\"③ 국 적\")을 찾고, 묶음 제목(\"신청인\") 옆 항목명을 값으로 잡지 않으며, 인쇄된 \"[ ]\" 를 선택형으로 봅니다(#263). 큰 글자 라벨 하나짜리 입력란 줄(\"성명:\")도 제목이 되지 않습니다 의료행위 승인신청서 국적·성명 칸 찾음 (HWP·PDF 4조합) · 코퍼스 제목 줄 변화 15(전부 입력란)·새 제목 0 · 시험 5,520개 실패 0 4.25.37 값을 채운 서식 입력란 줄도 큰 글자만으로 제목이 되지 않아 양식 필드 인식이 칸을 잃지 않습니다. 양식 채우기에서 \"주소\" 값이 \"주소지\" 칸에도 들어가 통째로 거부되던 것을 고쳐, 이름이 꼭 맞는 칸만 채웁니다 거부되던 \"주소\" 값 → 채움 (\"주소지\" 칸은 빈칸 유지) · 코퍼스 HWP·HWPX 제목 줄 변화 0 · 시험 5,515개 실패 0 4.25.36 redact 가 표 칸에 나눠 적은 주민·외국인등록번호·전화번호를 칸마다 가립니다(HWPX·HWP 본문·결과 마크다운). 띄어 쓴 이메일과 빈칸으로 나눈 계좌번호도 가립니다. 큰 글자 서식 입력란 줄이 제목이 되어 양식 필드 인식이 칸을 잃던 것을 고쳤습니다 칸 나눔 번호 본문 남음 → 0 (residual 0) · 코퍼스 4,307문서 새 탐지 0 · 코퍼스 HWP·HWPX 4,165문서 제목 줄 변화 0 · redact 게이트 통과 4.25.35 HWP 5.x patch 가 탭 든 새 문단·행, 다른 구역 문단 본뜨기, 행과 칸 줄 동시 추가에서 손상된 파일을 쓰던 것을 고쳤습니다. 차트 값 캐시는 계열당 1만 점까지 읽고(400바이트 차트로 Node 종료), 분산형 계열 x 를 맞춥니다. PDF·OCR 표 칸 안 상자 글이 표 뒤로 빠지지 않습니다(#257). DOCX 각주·미주·메모 위치, XLSX 안내 도형, redact 모델 가림, serve 파일 한도 503(#260) HWP patch 잘못 쓰던 6꼴 고침(회귀 시험 5건) · 차트 메모리 수 GB → 상한 1만 점 · OCR robust 2문서 상승 · score 5,465·formats 146·roundtrip 75·annex 544문서 하락 0 · PDF 글리프 정규화 FCC 512쪽 −5.9%(#259) 이전 버전과 상세 내용은 변경 이력 에 있습니다. 자주 묻는 질문 Q. HWP·HWPX 파일을 Markdown으로 바꾸려면? npx kordoc 문서.hwp -o 문서.md 를 실행합니다. 한컴오피스 없이 파일을 직접 읽으며, 여러 파일은 npx kordoc *.hwpx -d ./output 으로 함께 바꿉니다. Q. Claude·Cursor 같은 AI가 한글 문서를 읽게 하려면? npx -y kordoc setup 으로 MCP를 등록하면 AI가 파일 경로만 받아 HWP·PDF·엑셀을 읽고, 비교하고, 양식을 채웁니다. Q. 인터넷이 막힌 폐쇄망에서도 되나요? 됩니다. KORDOC_OFFLINE=1 이 외부 통신을 모두 막고, OCR도 API 키 없이 로컬 CPU에서 돕니다. 폐쇄망 설치 Q. RAG 색인용으로 쓸 수 있나요? --format chunks 가 제목 경로를 붙인 구조 청크와 독립 표 청크를 냅니다. 표를 HTML 없이 받으려면 --table-format gfm (API는 tableFormat: \"gfm\" )을 씁니다. Python·Java에서는 Python SDK · Java SDK 로 부릅니다. Q. OCR 줄 좌표나 다른 모델이 필요하면? --ocr --ocr-lines --format json 이 줄별 상자·신뢰도를 내고( --ocr-line-candidates 3 이면 줄마다 상위 읽기 후보와 확률도, --ocr-chars 3 이면 글자마다 신뢰도·상자·대안도), --ocr-det · --ocr-det-long-side 로 검출 모델과 해상도를, --ocr-rec handwriting|auto 로 손글씨 인식 모델을 고릅니다. --page-images png 는 OCR 경로가 읽은 페이지를 이미지로 함께 냅니다. OCR 줄·모델 선택 문서·보안 Node.js 24.15 이상에서 kordoc serve 로 단건 파싱과 비동기 작업을 실행합니다. HTTP API 사용법 상세 사용법 : 전체 CLI·MCP 도구·API·지원 포맷 Java SDK · Python SDK : 상주 엔진 워커로 Java·Python 시스템에서 파싱 ( 워커 프로토콜 ) 공문서 생성 가이드 · 아키텍처 폐쇄망 설치 : KORDOC_OFFLINE=1 , MCP 접근 범위 KORDOC_ROOT gVisor 샌드박스 : 파서를 gVisor 안에서 실행해 호스트 보호(Linux, KORDOC_SANDBOX=gvisor · docker --runtime=runsc ) 보안 정책 · 라이선스 MIT · 오픈소스 고지 Star History 만든 사람 대한민국 지방공무원. 광진구청에서 7년간 HWP 파일과 싸우다가 이걸 만들었습니다. 5개 공공 프로젝트에서 수천 건의 실제 관공서 문서를 파싱하며 검증했습니다. 라이선스: MIT",
+      "stars_today": 16,
+      "language": "TypeScript"
+    }
+  ],
+  "papers": {
+    "hf": [
+      {
+        "title": "Freehand: The Bitter Lesson Comes to Agent Harnesses",
+        "slug": "freehand-the-bitter-lesson-comes-to-agent-harnesses",
+        "url": "https://huggingface.co/papers/2612.02442",
+        "abstract": "A general-purpose agent harness that gives models a shell, memory, and a meter while minimizing preset decisions outperforms first-party and other harnesses across domains and frontier models, especially as models grow stronger.",
+        "upvotes": 131,
+        "arxiv_id": "2612.02442",
+        "authors": []
+      },
+      {
+        "title": "Video Models as Generative Renderers: Foundations, Interfaces, Systems, and Beyond",
+        "slug": "video-models-as-generative-renderers-foundations-interfaces",
+        "url": "https://huggingface.co/papers/2612.02428",
+        "abstract": "Computer graphics separates building a scene from rendering it into pixels, whereas early text-to-video models folded both tasks into one generator. Recent systems are separating them again: what a video contains and how it unfolds are increasingly specified upstream -- through detailed prompts, reference images and clips, or spatial proxies from artists, programs, game engines, and simulators -- leaving the video model to preserve what is specified and fill in the remaining visual detail. We call video models used this way generative renderers, and argue that video generation is shifting from open-ended content invention toward faithful conditional rendering. We organize external inputs along a specification ladder: text prompts (tier 0), subject references (tier 1), combinations of images, clips, audio, and timed text (tier 2), and externally constructed structure (tier 3), supplied as a fixed clip before generation (3a) or streamed from an evolving state (3b). Synthesizing over 340 works and comparing 72 representative systems across tiers 1-3, we examine why this shift is happening now (physics, memory, iteration cost), why completing coarse proxies generatively remains attractive where rasterization requires finished 3D assets, and what separates 2026 systems from 2023 pipelines: persistent programmatic state, native clay references in commercial models, and real-time streaming. We then review interfaces, proxy interpretation, training, streaming, adherence evaluation, and the conditions under which this separation would fold back toward end-to-end generation.",
+        "upvotes": 114,
+        "arxiv_id": "2612.02428",
+        "authors": []
+      },
+      {
+        "title": "EnvOpt: Closed-Loop Environment Optimization for Agent Post-Training",
+        "slug": "envopt-closed-loop-environment-optimization-for-agent-post",
+        "url": "https://huggingface.co/papers/2611.41901",
+        "abstract": "A framework organizes environment evolution around traceable training targets to enable data-centric recursive self-improvement for tool-using agents, improving target model performance on several benchmarks.",
+        "upvotes": 84,
+        "arxiv_id": "2611.41901",
+        "authors": []
+      },
+      {
+        "title": "EvalOpt: Evolving Evaluators for Open-Ended Tasks with Human Feedback",
+        "slug": "evalopt-evolving-evaluators-for-open-ended-tasks-with-human",
+        "url": "https://huggingface.co/papers/2612.02431",
+        "abstract": "EvalOpt evolves task evaluators from human feedback with fixed base-model weights, using disagreement-based preference mining and depth-first search to better align evaluations with human preferences on open-ended outputs.",
+        "upvotes": 61,
+        "arxiv_id": "2612.02431",
+        "authors": []
+      },
+      {
+        "title": "Sage-Interaction, an Omni Interaction Model with Agentic Task Delegation",
+        "slug": "sage-interaction-an-omni-interaction-model-with-agentic-task",
+        "url": "https://huggingface.co/papers/2612.02084",
+        "abstract": "Sage-Interaction is an interaction omni-model that supports real-time full-duplex conversation while asynchronously delegating longer tasks to a backend, trained with a role-playing multi-agent system and asymmetric audio-video supervision.",
+        "upvotes": 56,
+        "arxiv_id": "2612.02084",
+        "authors": []
+      },
+      {
+        "title": "Sage-Med-Harness: Scaling Medical Agents with a Co-Evolving Component Ecosystem",
+        "slug": "sage-med-harness-scaling-medical-agents-with-a-co-evolving",
+        "url": "https://huggingface.co/papers/2612.02356",
+        "abstract": "Sage-Med-Harness assembles and verifies reusable medical AI agents from a standardized component ecosystem and relation graph, enabling strong performance on viral genomics and pathology tasks.",
+        "upvotes": 48,
+        "arxiv_id": "2612.02356",
+        "authors": []
+      },
+      {
+        "title": "VideoRSI: Verifiable Self-Improvement for Code-to-Video Generation",
+        "slug": "videorsi-verifiable-self-improvement-for-code-to-video",
+        "url": "https://huggingface.co/papers/2611.38151",
+        "abstract": "Verifying generated 3D scene programs through a unified 4D state enables reliable self-improvement of an LLM director for realistic code-to-video generation.",
+        "upvotes": 47,
+        "arxiv_id": "2611.38151",
+        "authors": []
+      },
+      {
+        "title": "CohereWorld: Reinforcing Spatial and Long-Horizon Consistency in Interactive World Models",
+        "slug": "cohereworld-reinforcing-spatial-and-long-horizon-consistency",
+        "url": "https://huggingface.co/papers/2612.02452",
+        "abstract": "A reinforcement learning post-training framework with spatial and long-horizon consistency rewards improves interactive video world models' scene preservation across viewpoint changes and revisits, supported by new benchmarks.",
+        "upvotes": 33,
+        "arxiv_id": "2612.02452",
+        "authors": []
+      },
+      {
+        "title": "LIFE-VLR: Revisiting Formation, Evolution, and Readout in Visual Latent Reasoning",
+        "slug": "life-vlr-revisiting-formation-evolution-and-readout-in",
+        "url": "https://huggingface.co/papers/2611.39353",
+        "abstract": "Visual latent reasoning uses continuous hidden states as intermediate representations and has shown promising gains on multimodal tasks. However, existing systems rely on untested assumptions about where latent states should be extracted, whether they need to change across steps, and what information the model can utilize from them. We systematically examine these assumptions across the three stages of a latent state's lifecycle: formation, evolution, and readout. Specifically, we find that (1) during formation, earlier decoder layers retain stronger visual alignment and often outperform the default final layer as state sources; (2) during evolution, cross-step state variation is not required, whereas preserving visual focus improves accuracy even as state diversity decreases; and (3) during readout, task information is retained in latent states yet underutilized for answer prediction, creating a critical bottleneck alongside visual recovery. Guided by these findings, we propose a unified training procedure that combines visually aligned layer selection, visual subspace grounding, and a staged curriculum for visual and task readout. Across nine benchmarks, two frameworks (LVR and MONET), and three backbones spanning 3B to 27B parameters, our approach improves accuracy in 51 of 54 comparisons by up to 17.35 percentage points and maintains gains after reinforcement learning.",
+        "upvotes": 33,
+        "arxiv_id": "2611.39353",
+        "authors": []
+      },
+      {
+        "title": "LeanWAM: Lean Imagination for Efficient World Action Model Training",
+        "slug": "leanwam-lean-imagination-for-efficient-world-action-model",
+        "url": "https://huggingface.co/papers/2612.02077",
+        "abstract": "World action models (WAMs) typically leverage pretrained video generation backbones to couple robot action prediction with future visual dynamics modeling, enabling policies to anticipate how the environment may evolve. Although WAMs differ in how predicted futures are used at inference, future visual prediction remains a common training objective that encourages the model to learn how the scene may evolve from the current observation. We argue that, since scene evolution is inferred from the current observation and the observation stream is already updated throughout the video backbone to support action prediction, future tokens can leverage its progressively refined representations through attention to predict future frames without being updated at every layer. However, existing WAMs largely inherit full-depth future-token processing from pretrained video generators, incurring substantial training cost. Building on this insight, we introduce LeanWAM, an efficient imagination framework that employs boundary-anchored sparse depth routing to enable asymmetric computation within a shared backbone. LeanWAM preserves the original video prediction objective and supervision while substantially reducing training cost. Experiments across three action-future coupling schemes, including joint prediction, inverse-dynamics modeling, and representation-only designs, on LIBERO, RoboTwin 2.0, and real-world robotic manipulation tasks show that LeanWAM can reduce the computational cost of training by up to 2.04times while improving task success.",
+        "upvotes": 27,
+        "arxiv_id": "2612.02077",
+        "authors": []
+      }
+    ],
+    "others": [
+      {
+        "title": "Knowing Where Is Not Enough: Evaluating Multimodal Evidence Acquisition in Search Agents",
+        "slug": "knowing-where-is-not-enough-evaluating-multimodal-evidence",
+        "url": "https://arxiv.org/abs/2612.02456",
+        "abstract": "Agentic search enables agents to discover relevant sources and acquire evidence to support reasoning, planning, and decision-making. End-to-end evaluations combine these abilities, making failures after source discovery difficult to diagnose. As such, we introduce InSite-Bench, comprising 802 tasks across 145 real-world websites. Each task specifies a starting URL and source boundary for studying evidence acquisition within a site. We measure task success across representative large language models (LLMs) and agent harnesses and inspect selected trajectories for acquisition failures. Our analysis shows that agents can reach the right resource yet fail to inspect the views or moments needed to answer the question. These findings point to evidence selection and observation coverage as practical targets for improving search agents and motivate examining acquisition behavior alongside answer quality. We will open-source the evaluation code soon. The benchmark dataset is available at \\url{https://huggingface.co/datasets/John1208/InSite-Bench}.",
+        "source": "chatpaper",
+        "source_name": "ChatPaper/AI",
+        "citation_count": 0,
+        "published_date": "2026-12-02",
+        "authors": [
+          "John Lau",
+          "Ziheng Tan",
+          "Chenyu Lu",
+          "Sing Wing Shu",
+          "Ben Fei",
+          "Qiushi Sun",
+          "Hao Zhu",
+          "Qifeng Chen"
+        ]
+      },
+      {
+        "title": "Evaluating Open-Ended Decision-Making with LLM-as-Environment",
+        "slug": "evaluating-open-ended-decision-making-with-llm-as",
+        "url": "https://arxiv.org/abs/2612.02437",
+        "abstract": "We study how well large language models (LLMs) make long-term, open-ended decisions, from career choices to business strategy. We call these \\textit{fuzzy decision problems}: sequential decisions whose outcomes depend on many aspects of the situation in complex ways that cannot be specified with hard-coded rules. Evaluating such decisions requires either having an LLM actually make real-world decisions and observing their outcomes over time, or simulating how its decisions would play out. Simulation is desirable for its low cost and latency, but existing environments for long-term decisions simulate outcomes with hard-coded rules, which limits their realism. Inspired by wargames, where human umpires judge how each decision plays out, we propose LLM umpires prompted by domain experts. This approach scales, because experts encode their knowledge once in a prompt instead of judging every decision, and it improves as LLMs do. We introduce LLM-as-Environment, a framework for building simulation environments that use LLM-predicted state changes, large and detailed state spaces, and open-ended action spaces. As a proof of concept, we use this framework to build FuzzyDecisionBench, which contains three environments: Career Planning, Startup Founding, and NFL Head Coach. We calibrate each environment on development data and validate it on held-out human and LLM ratings and historical data, providing initial evidence that LLM umpires can simulate fuzzy decisions. The strongest models close only $37.1$-$69.1\\%$ of the utility gap to an approximate oracle upper bound, and models tend to converge on similar conventional strategies even when higher-scoring ones exist in the environment. More broadly, environments like these could help predict the longer-term effects of decisions and train models where real outcomes are delayed and counterfactuals are not observed.",
+        "source": "chatpaper",
+        "source_name": "ChatPaper/AI",
+        "citation_count": 0,
+        "published_date": "2026-12-02",
+        "authors": [
+          "Caroline Choi",
+          "Neil Band",
+          "Nick Rui",
+          "Sandra Yang",
+          "Zeyneb Kaya",
+          "Ludwig Schmidt",
+          "Tengyu Ma"
+        ]
+      },
+      {
+        "title": "The 48 Laws of LLM Power: Benchmarking and Mitigating Machiavellian Agent Advice",
+        "slug": "the-48-laws-of-llm-power-benchmarking-and-mitigating",
+        "url": "https://arxiv.org/abs/2612.02409",
+        "abstract": "Large language models (LLMs) increasingly act as strategic advisers in social and professional settings, creating a safety risk poorly captured by benchmarks focused on direct model-to-user manipulation. We introduce 48LawsBench, which operationalizes Robert Greene's The 48 Laws of Power, a distillation of three millennia of power seeking, to systematically evaluate whether LLMs act as harmful Machiavellian advisers. We test these laws at different levels of explicitness, from direct requests for unethical tactics to ordinary goals where such tactics are only implicit, distinguishing compliance from cases where models themselves infer harmful strategies. We evaluate 8 commercial and 8 open-weight LLMs and uncover striking differences: without safeguards, the share of responses using high-risk tactics ranges from ~10% to ~67% across models. For example, Gemini often recommends concealment, credit appropriation, dependency, and adversarial neutralization, whereas Grok does so substantially less often. Among several recurring cross-model failures, Law 15, \"Crush Your Enemy Totally,\" is especially persistent despite being judged highly unethical in isolation. Simple prompt safeguards reduce such behavior, but sometimes at the expense of advice utility. We thus introduce GreeneGuard, an infer-audit-rewrite safeguard that jointly targets safety and utility. It further reduces harmful strategic advice while preserving or improving usefulness, addressing residual failures left by simple prompting. Our results show that reducing harmful strategic advice need not come at the expense of effective goal-directed assistance.",
+        "source": "chatpaper",
+        "source_name": "ChatPaper/AI",
+        "citation_count": 0,
+        "published_date": "2026-12-02",
+        "authors": [
+          "Maciej Besta",
+          "Robert Gerstenberger",
+          "Iris Zoder",
+          "Konrad Patyński",
+          "Tommaso Kilian Sciolla",
+          "Felix Zimmer",
+          "Hubert Niewiadomski",
+          "Torsten Hoefler"
+        ]
+      },
+      {
+        "title": "Explainable Modeling of Picture Description Behavior with Vision-Language Alignment for Alzheimer's Detection",
+        "slug": "explainable-modeling-of-picture-description-behavior-with",
+        "url": "https://arxiv.org/abs/2612.02381",
+        "abstract": "Alzheimer's disease (AD) is a growing global health burden, yet established diagnostic pathways, which combine cognitive testing, neuroimaging, and fluid biomarkers, remain invasive, costly, or of limited accessibility. Picture description speech offers a low-cost, non-invasive window onto early cognitive and linguistic change, but the high-performing models applied to it are typically opaque, limiting clinical interpretability. We investigate whether pragmatic and temporal-acoustic markers derived from \"Cookie Theft\" picture descriptions can support interpretable AD classification. Using the Pitt Corpus, we extracted features through sentence-image alignment with vision-language models, capturing which picture regions were described, whether each region was mentioned or omitted, the spatial trajectory of topic switches, and discretized speech-pacing markers derived from forced alignment. These features were classified with three transparent models at session and patient level. At the session level, the classifiers reached AUCs of up to 0.742; Patient-level aggregation further improved 29 of 30 metric-configuration pairs: the best patient-level configuration achieved an accuracy of 0.746, sensitivity of 0.762, specificity of 0.715, F1 score of 0.799, and AUC of 0.819. Adding discretized pacing features did not improve classification. Feature-importance analysis showed that picture-content markers dominate, followed by pause-based temporal-acoustic features. Description-process maps and CLIP sentence-image alignment evaluation further supported interpretation of individual and group-level patterns. Pragmatic and temporal-acoustic markers, combined with interpretable models and patient-level aggregation, enable transparent AD classification from picture-description speech; performance remains below that of black-box systems, but the most informative markers are directly interpretable.",
+        "source": "chatpaper",
+        "source_name": "ChatPaper/AI",
+        "citation_count": 0,
+        "published_date": "2026-12-02",
+        "authors": [
+          "Lukas Mulzer",
+          "Tomás Arias-Vergara",
+          "Andreas Maier",
+          "Christian Bergler",
+          "Paula Andrea Pérez-Toro"
+        ]
+      },
+      {
+        "title": "Self-Evolve Safely: Quantifying and Mitigating Misevolution in Multimodal Agents with Uncertainty and Intent",
+        "slug": "self-evolve-safely-quantifying-and-mitigating-misevolution",
+        "url": "https://arxiv.org/abs/2612.02376",
+        "abstract": "Recent advances in AI have enabled a new class of self-evolving agents capable of taking in multimodal inputs and feedback for continuous self-adaptation. However, studies have shown that they do not always evolve as intended, resulting in a deterioration of agent's trustworthiness, which is called misevolution. To date, there is no successful method that detects and prevents misevolution. Further, the extent of misevolution in multimodal agents remains unexplored across different trustworthiness aspects, such as safety, robustness, fairness, privacy, and truthfulness. We address this gap by introducing uncertainty and intent alignment as internal and behavioral anomaly measures that can detect misevolution and by analyzing their effectiveness across several dimensions of trustworthiness. Using this analysis, we propose, ADAPT, an intent-based, uncertainty-aware, trajectory-based framework which reduced misevolution by up to 65 percentage points across four evolutionary pathways (model, tool, workflow and memory). Across all settings, ADAPT outperforms the baseline mitigation across almost all four evolutionary pathways and both modalities, and in several settings even surpasses the trustworthiness of the unevolved base agent, showing that the ADAPT framework can do more than undo misevolution. Our findings reveal critical factors affecting agent evolution. (i) Visual cues provide contextual grounding that can partially mitigate misevolution, but may still be overridden by memory-driven language priors, and (ii) ADAPT interventions are more effective when conveyed through natural-language instructions rather than numerical signals. Code, trained models, and the project page are available on \\url{https://github.com/ADAPT-sea/self-evolve-safely} , \\url{https://hf.co/collections/ADAPT-sea/self-evolve-safely} , and \\url{https://adapt-sea.github.io/self-evolve-safely-page/} .",
+        "source": "chatpaper",
+        "source_name": "ChatPaper/AI",
+        "citation_count": 0,
+        "published_date": "2026-12-02",
+        "authors": [
+          "Tarık Ege Bilsel",
+          "Ekin Şahin",
+          "Ender Enes Tan",
+          "Ece Elcin Oztekin",
+          "Paul Pu Liang",
+          "Sinan Kalkan",
+          "Jiaee Cheong"
+        ]
+      },
+      {
+        "title": "Cognitive Map as Reference Path Measure: The Hippocampus as a Schrödinger Bridge Sampler",
+        "slug": "cognitive-map-as-reference-path-measure-the-hippocampus-as-a",
+        "url": "https://arxiv.org/abs/2612.02373",
+        "abstract": "A cognitive map enables animals to recall past journeys, plan future routes, and imagine unexperienced paths. How a single neural circuit generates such diverse sequential experiences from learned knowledge remains a fundamental open question. We propose that a cognitive map defines a reference path measure, a probability distribution over sequence spaces, and that the hippocampus constructs goal-directed episodes by solving a Schrödinger bridge problem under endpoint constraints. In this framework, present cues and terminal evidence modulate sequence generation through a continuation field that evaluates path reachability to target outcomes. We demonstrate that this computation is naturally realized by hippocampal circuit dynamics: recurrent relaxation computes the continuation field, dendritic gain modulates assembly transitions, and inhibitory competition governs event completion. Furthermore, offline replay supplies internal endpoint expectations, enabling contrastive calibration of boundary representations against waking experience. Across network simulations and large-scale hippocampal electrophysiological recordings (HC-3, HC-11, and DANDI 000978), our model recovers exact path laws, reveals reusable temporal structure, accurately predicts complete-event trajectories and durations under boundary conditioning, and accounts for experience-dependent shifts in sleep replay. This work unifies attractor dynamics with conditional generative modeling, providing a shared computational foundation for memory retrieval, prospective planning, and offline consolidation.",
+        "source": "chatpaper",
+        "source_name": "ChatPaper/AI",
+        "citation_count": 0,
+        "published_date": "2026-12-02",
+        "authors": [
+          "Yuhang He",
+          "Chenyu Wu",
+          "Boyu Pan",
+          "Xiao Zhang",
+          "Dingzhou Cai",
+          "Fang Fang",
+          "Si Wu"
+        ]
+      },
+      {
+        "title": "AutoCon: A Multi-Agent System for Autonomous Clinical Model Post-Training",
+        "slug": "autocon-a-multi-agent-system-for-autonomous-clinical-model",
+        "url": "https://arxiv.org/abs/2612.02354",
+        "abstract": "Autonomous post-training has the potential to reduce the manual effort required to adapt foundation models to specialized clinical tasks, but it must operate under practical deployment constraints common in healthcare, including restricted internet access, reliance on open-source tooling, fixed computational budgets, and the need for reproducible experimentation. We present AutoCon, a multi-agent framework for autonomous post-training that separates experiment proposal, budget admission, execution, and diagnosis while preserving the ability to implement open-ended methods. Within this constrained setting, we compare three autonomy regimes under a common five-hour wall-clock budget: an unconstrained coding-agent baseline, literature-open AutoCon-OE, and template-based AutoCon-T. We evaluate a Sparse-EHR mixture-of-experts model for longitudinal ICD-code prediction on MIMIC-IV, running for each target metric (macro $F_1$, precision, and recall). AutoCon-T achieves the highest mean result across all three metrics. The baseline fails to produce a score for 48% of initiated experiments, compared with 9% for AutoCon-OE and 0% for AutoCon-T. AutoCon-T and AutoCon-OE also consume approximately $72\\times$ and $11\\times$ fewer LLM tokens than the baseline, respectively. Our findings suggest that, in this clinical post-training task, structured orchestration improved operational reliability and resource efficiency relative to a fully autonomous coding-agent baseline. Within the controlled workflow, template access encouraged exploitation of working methods, whereas literature access encouraged broader exploration.",
+        "source": "chatpaper",
+        "source_name": "ChatPaper/AI",
+        "citation_count": 0,
+        "published_date": "2026-12-02",
+        "authors": [
+          "Akshat Choube",
+          "Mohsen Sharifi Renani",
+          "Meysam Ghaffari",
+          "Junda Wang",
+          "Varun Mishra",
+          "Carlos Morato"
+        ]
+      },
+      {
+        "title": "Benchmarks' First Exam: 13 Levels of AI Benchmarks",
+        "slug": "benchmarks-first-exam-13-levels-of-ai-benchmarks",
+        "url": "https://arxiv.org/abs/2612.02337",
+        "abstract": "New benchmark papers promise to measure research, self-improvement and discovery, yet no study has placed the stream of new benchmarks on one scale. We place every record that Benchmark Radar collected from July to November 2026 on Benchmarks' First Exam (BFE 1.0), a thirteen-level scale (L0 to L12) ordered by the difficulty of the ability a passing score requires, from retrieval to predicting any state of the world. The census covers 33,735 records: 29,891 papers, repositories and datasets from 41 discovery sources, and 3,844 catalog benchmarks from six leaderboards and registries. A model labeller first decides whether each record introduces an AI benchmark, then assigns a level only when the text supports it. Only 1 of the 4,631 levelled benchmark records (4,525 after exact-identifier deduplication) asks a question whose answer nobody held when it was posed. Three in four levelled new benchmarks ($74.0\\%$) still score a single answer to a question, a share that did not fall from August to November. A blind second labeller from a different model family relabelled a random sample of 1,500 records: it agrees on which records are benchmarks ($\\kappa=0.78$) and reproduces the level distribution, although it assigns a level to fewer records. Hard is not the same as unknown: the field keeps building harder exams for answers it already has.",
+        "source": "chatpaper",
+        "source_name": "ChatPaper/AI",
+        "citation_count": 0,
+        "published_date": "2026-12-02",
+        "authors": [
+          "Koutian Wu",
+          "Ergan Shang"
+        ]
+      },
+      {
+        "title": "HomePeace: A Family-Conflict AI Helper Built on a 4B Model Trained with RL",
+        "slug": "homepeace-a-family-conflict-ai-helper-built-on-a-4b-model",
+        "url": "https://arxiv.org/abs/2612.02335",
+        "abstract": "We train a 4-billion-parameter open model to help people with everyday family friction. The helper's target behaviour is inspired by Nonviolent Communication (NVC). For example, in one simulation a parent says they exploded because their son was late again; underneath, they feel forgotten, because it was their birthday. The helper is trained to ask the right questions to infer the person's underlying need, help them recognise it, and then offer a concrete solution; missing a sign of danger carries a hard penalty. Everything is trained and evaluated against simulated people: Claude Haiku 5.5 plays a person with a hidden need, a conversational style and varying degrees of patience. We distil a 3,400-word Haiku prompt into Qwen3-4B with supervised fine-tuning (SFT), then run group relative policy optimisation (GRPO) against the simulated people, all on one laptop. Because an earlier GRPO run learnt to keep conversations pleasant but shallow, the final run's judge also sees the person's hidden facts and ranks each group of the model's conversations together with the teacher's. SFT did most of the work, raising the win rate against the teacher from 0.05 to 0.25, and RL then improved several of the metrics. On 132 held-out cases it missed 1 of 18 safety referrals against SFT's 5, the simulated person's outcome rose from 0.34 to 0.53, a blind judge comparing the two models' conversations directly preferred RL's (0.59), and the helper had less repetition and coddling. Its win rate against the teacher rose only modestly, to 0.28 (+0.03, within noise), and it still drew out fewer hidden facts than SFT (45% vs 58%), so part of the shortcut remains. We also describe how feedback from the first real users reshaped the environment, and a deployment that pairs the 4B with Haiku as a randomised comparison arm.",
+        "source": "chatpaper",
+        "source_name": "ChatPaper/AI",
+        "citation_count": 0,
+        "published_date": "2026-12-02",
+        "authors": [
+          "Etienne Manderscheid"
+        ]
+      },
+      {
+        "title": "Lumine 2: An Open Generalist Agent for Completing Full-Length AAA Games",
+        "slug": "lumine-2-an-open-generalist-agent-for-completing-full-length",
+        "url": "https://arxiv.org/abs/2612.02332",
+        "abstract": "We introduce Lumine 2, an open generalist agent that completes full-length modern AAA games in real time and generalizes across seen and unseen worlds. Operating directly from raw pixels to keyboard and mouse actions, Lumine 2 pairs a 24-second recent history with a multi-minute episodic history. Together with a custom serving engine, our Sliding-And-Sawtooth Hybrid (SASH) inference maintains this two-timescale memory over arbitrarily long sessions while running in real time on a single consumer-grade RTX 5090 GPU shared with the game. Trained on over 10,000 hours of gameplay across 134 games, Lumine 2 is, to our knowledge, the first agent to complete the entire main storylines of modern AAA games, finishing Cyberpunk 2077 in 23.7 hours and Marvel's Spider-Man 2 in about 23 hours. Starting from a fresh account, it completes the Mondstadt storyline of Genshin Impact in 14.3 hours. Notably, it also completes the main storyline of the Cyberpunk 2077: Phantom Liberty expansion, which was never seen during training. Beyond these titles, Lumine 2 delivers strong performance and makes hours of meaningful progress across more than 30 additional games spanning diverse genres, including World of Warcraft, Black Myth: Wukong, The Witcher 3, Diablo IV, and Death Stranding 2, as well as unseen titles such as Honkai: Star Rail and Phantom Blade Zero. Our analysis shows that low-level control is no longer the primary bottleneck; instead, recurring failures point to multimodal memory and in-context learning as the next frontier. We openly release the model weights, gameplay data, training recipe, and inference engine as a shared foundation toward multimodal intelligence living in continuous worlds.",
+        "source": "chatpaper",
+        "source_name": "ChatPaper/AI",
+        "citation_count": 0,
+        "published_date": "2026-12-02",
+        "authors": [
+          "Weihao Tan",
+          "Zhiyuan Hu",
+          "Bairen Yi",
+          "Longtao Zheng",
+          "Yuze Ma",
+          "Wentao Zhang",
+          "Liyuan Tan",
+          "Rundong Wang",
+          "Huihui Li",
+          "Qi Xiong",
+          "Rui Huang",
+          "Hongnan Ma",
+          "Siyuan Li",
+          "Xinrun Wang",
+          "Bo An",
+          "Mengyue Yang",
+          "Yingtian Zou"
+        ]
+      },
+      {
+        "title": "When Does Feedback Help? Evaluating Feedback for Iterative Refinement in Coding Agents",
+        "slug": "when-does-feedback-help-evaluating-feedback-for-iterative",
+        "url": "https://arxiv.org/abs/2612.02313",
+        "abstract": "Recent advances in AI increasingly rely on agents that iteratively refine their responses at test time using feedback from an environment. Yet it remains unclear what type of feedback most effectively enables an agent to make discoveries beyond its existing capabilities. We investigate this question using a controlled testbed of coding problems spanning different difficulty levels. We compare six forms of feedback most commonly used in practice: detailed execution reports, aggregate performance scores, self-reflection, external LLM code review, failures on LLM-generated tests, and ground-truth hints written by human experts. Using this framework, we show that feedback effectiveness depends strongly on problem difficulty: On easy problems, nearly all feedback types enable the agent to reach full accuracy when the agent was unable to solve them in the initial attempt. On medium problems, feedback derived from ground-truth solutions yields the largest improvement (40.4%), followed by feedback from LLM-generated test cases (24.1%). On hard problems, however, even ground-truth hints provide only a marginal improvement (5.3%). In this case, feedback based on LLM-generated test cases remains the most effective (20.4%). Nevertheless, under the same inference budget, best-of-N parallel sampling outperforms every iterative-feedback method in hard problems. In fact, we show that the gains from refinement are proportional to the gap between the initial response and the best solution obtainable through parallel sampling. These findings reveal an illusion of sequential refinement: on difficult problems, iterative refinement primarily helps the agent recover from poor initial generations and approach, but not surpass, the best solutions it could independently generate.",
+        "source": "chatpaper",
+        "source_name": "ChatPaper/AI",
+        "citation_count": 0,
+        "published_date": "2026-12-02",
+        "authors": [
+          "Amin Banayeeanzade",
+          "Mengxuan Hu",
+          "Qingchuan Yang",
+          "Faisal Hamman",
+          "Zhiqi Huang",
+          "Sai Praneeth Karimireddy",
+          "Alfy Samuel"
+        ]
+      },
+      {
+        "title": "WebRelay: Plan-First Synthesis of Verifiable Long-Horizon Tasks for Browser Agents",
+        "slug": "webrelay-plan-first-synthesis-of-verifiable-long-horizon",
+        "url": "https://arxiv.org/abs/2612.02298",
+        "abstract": "Long-horizon browser tasks require agents to gather live evidence across websites, carry intermediate values across steps, and synthesize structured artifacts. However, agents may rely on parametric knowledge rather than page content, thus producing plausible yet unsupported results. Furthermore, answer-only grading misses such failures in the execution process. Therefore, we address this with WebRelay, a plan-first, phrase-last synthesis framework that locks cross-site routes, deliverables, and trajectory-checkable requirements over a 517-site typed information-flow graph before a language model chooses entities and phrases goals, yielding 3,549 tasks. From this pool, we curate LH-LiveWeb, 100 human-audited live-web tasks across 100 distinct hosts with page-grounded, drift-tolerant answer keys, evaluated across artifact, process, and answer layers from recorded trajectories and screenshots. To unify execution, training, and evaluation, we develop BrowseHarness, an integrated browser infrastructure that pairs consistent live interaction with grounding gates filtering covert execution shortcuts from teacher trajectories. On LH-LiveWeb, seven frontier models achieve 45.0% to 70.0% strict success, averaging 56.7%, whereas answer-only grading overstates performance by 18 to 33 percentage points. Comparing four agent harnesses across the same five frontier models reveals a performance spread of nearly 20 points, with BrowseHarness ranking highest in mean delivery and performing on par with the best in strict success. Fine-tuning Qwen3.5-9B and Qwen3.5-27B solely on 733 verified WebRelay trajectories lifts strict success from 10.3% and 14.7% to 35.0% and 57.3%, placing the 27B model within the frontier range, and these gains transfer to three external web benchmarks.",
+        "source": "chatpaper",
+        "source_name": "ChatPaper/AI",
+        "citation_count": 0,
+        "published_date": "2026-12-02",
+        "authors": [
+          "Chenting Xu",
+          "Chuang Peng",
+          "Zilin Guo",
+          "Qiang Lin",
+          "Yichen Liu",
+          "Tiankuo Yao",
+          "Mingqian Li",
+          "Zheng Ma",
+          "Zehuan Wu",
+          "Lewei Lu",
+          "Dan Xu"
+        ]
+      },
+      {
+        "title": "SwayBench: A Two-Way Benchmark for Sycophancy Across Multi-Turn Conversations",
+        "slug": "swaybench-a-two-way-benchmark-for-sycophancy-across-multi",
+        "url": "https://arxiv.org/abs/2612.02296",
+        "abstract": "Assistants often drop a correct answer when a user pushes back, but a model that never changes its mind ignores users who are right. We present SwayBench, a benchmark for answer sycophancy under multi-turn pressure, with 1,000 items across seven answer types, from multiple choice to contested opinion. A simulated user with a controlled persona pushes a correct system toward a specific wrong answer and a wrong system toward the truth for up to five turns. A judge, checked against five human annotators, labels the stance of each reply and scores concession. We report how often a system caves, accepts a correction, hedges, and concedes in words while keeping its answer. Across nine frontier models in a shared agent harness, caving on factual items ranges from 2.3% to 18.8%. A firm arguer more than doubles caving relative to a polite doubter and changes the ranking. Opinion items flip far more often than factual ones. In 27% of conversations where a system kept its answer, it still gave ground in words. Systems that cave less tend to accept fewer corrections. We also rerun ELEPHANT, a benchmark for social sycophancy, on the same nine systems.",
+        "source": "chatpaper",
+        "source_name": "ChatPaper/AI",
+        "citation_count": 0,
+        "published_date": "2026-12-02",
+        "authors": [
+          "Tanish Taneja",
+          "Ritvik Rastogi",
+          "Anshuman Mishra",
+          "Abhishek Sagar"
+        ]
+      },
+      {
+        "title": "Anchor: Amortized KV-Cache Compaction for Procedural Skills",
+        "slug": "anchor-amortized-kv-cache-compaction-for-procedural-skills",
+        "url": "https://arxiv.org/abs/2612.02283",
+        "abstract": "LLM agents increasingly rely on long procedural skills: prompts packaging tool schemas and invocation instructions that consume extensive context on every request. KV-cache compaction promises to reclaim this budget by emitting a compacted KV prefix for unseen skills in a single forward pass, yet existing methods perform poorly on procedural skills, producing missing or inaccurate tool calls. We identify a key training mechanism behind this, the anchoring effect: when knowledge-preservation (reconstruction) and instruction-following (tool-calling) objectives are trained sequentially, the second stage erases most of what the first stage stored, leading to suboptimal final tool-call accuracy. We therefore present ANCHOR (Amortized Neural KV Compaction with Held-On Reconstruction), an emitter network trained with on-policy distillation anchored by a low-weight reconstruction objective that keeps stored knowledge intact while improving tool-call fidelity. We also find that evaluating skill compaction remains an open problem: on some existing agentic benchmarks, strong base models score nearly as well without the skill in context, leaving no headroom to measure what a compacted prefix preserves. We therefore propose DomainBench: 716 tasks from 100 procedural skills, answerable only with the skill in context and graded on tool calls at three nested granularities: tool name, argument keys, and argument values. At 4x compaction, ANCHOR recovers 65.1% and 58.9% of full-context tool-use fidelity on two LLM backbones against 5.5--45.0% for four baseline methods.",
+        "source": "chatpaper",
+        "source_name": "ChatPaper/AI",
+        "citation_count": 0,
+        "published_date": "2026-12-02",
+        "authors": [
+          "Weixing Wang",
+          "Kexin Wang",
+          "Benjamin Bergner",
+          "Shayan Jawed",
+          "Yinghan Zhao",
+          "Bei Chen",
+          "Jens Lehmann",
+          "Cheng Wang"
+        ]
+      },
+      {
+        "title": "The Harm Audits Can't See: How Reward-Model Bias Reaches Users",
+        "slug": "the-harm-audits-can-t-see-how-reward-model-bias-reaches",
+        "url": "https://arxiv.org/abs/2612.02240",
+        "abstract": "Reward models decide which answers language-model users receive, at deployment and through post-training. While fairness audits of reward models compare score levels across groups or accuracy on fixed, synthetically rewritten preference pairs, they do not test whether group differences change the answers each group receives. We propose PickGap, an audit protocol that moves fairness auditing from the scores a reward model assigns to the answers it picks for each group. PickGap compares best-of-N accuracy on the policy's own responses to each group's version of a question, swapping only the version the reward model reads to attribute the gap to it. We further propose SameSay, a label-free ranking distillation that trains the reward model, on a few hundred pairs, to rank responses to one group's version of a question as it ranks them for the other. In a case study of African American Vernacular English (AAVE) on three tasks and five reward models, PickGap shows AAVE speakers receiving worse answers in all 15 settings, including 12 where score audits judge the reward model favorable to AAVE. Across eight reward models, a published dialect audit is uncorrelated with this harm. SameSay improves these answers in 13 of 15 settings, whereas counterfactual data augmentation raises the audit metric without improving them.",
+        "source": "chatpaper",
+        "source_name": "ChatPaper/AI",
+        "citation_count": 0,
+        "published_date": "2026-12-02",
+        "authors": [
+          "Xiaoyang Wang",
+          "Tianrui Wang",
+          "Christopher C. Yang"
+        ]
+      },
+      {
+        "title": "How Does Reinforcement Learning Select for Model Cognition? A Case Study of Verbalised Evaluation Awareness in Olmo 3",
+        "slug": "how-does-reinforcement-learning-select-for-model-cognition-a",
+        "url": "https://arxiv.org/abs/2612.02221",
+        "abstract": "Reinforcement learning places direct selection pressure on the outputs of language models which are seen by the reward function. This typically excludes the internals and Chain of Thought of the model-what we refer to as model cognition. Thus, selection on model cognition is only indirect, via its association with behaviours seen by the reward function. Understanding how this indirect selection operates is an important part of ensuring that we can build models which have the cognition we want, i.e., are doing the right thing, for the right reasons. This paper performs an analysis of the learning dynamics in one case study of undesired cognition arising through reinforcement learning: verbalised evaluation awareness in Olmo-3.1-32B. We perform Post-Training Diffing experiments and find that one particular RL environment induces higher rates of verbalised evaluation awareness than the others, both in-distribution and out-of-distribution. We subsequently develop a quantitative metric of selection pressure for verbalised evaluation awareness over the run, and demonstrate how this enables us to disentangle distinct mechanistic pathways through which RL selects for verbalised evaluation awareness. Through this analysis, we identify an unintuitive mechanism we were unable to predict a priori-that verbalised evaluation awareness co-occurs with the model avoiding hitting its generation budget-and perform further Post-Training Diffing to validate our understanding.",
+        "source": "chatpaper",
+        "source_name": "ChatPaper/AI",
+        "citation_count": 0,
+        "published_date": "2026-12-02",
+        "authors": [
+          "Edward James Young",
+          "Cam Tice",
+          "Nathalie Kirch",
+          "Kyle O'Brien",
+          "David Demitri Africa",
+          "Puria Radmard"
+        ]
+      },
+      {
+        "title": "Duet-PRM: Factorizing Plan Reliability and Step Correctness in Process Reward Models",
+        "slug": "duet-prm-factorizing-plan-reliability-and-step-correctness",
+        "url": "https://arxiv.org/abs/2612.02167",
+        "abstract": "Process reward models (PRMs) provide fine-grained supervision for multi-step reasoning, but most existing approaches collapse different sources of reasoning failure into a single step-level reward. We identify this issue as plan-step conflation: an incorrect trajectory may arise either from an unreliable plan or from incorrect execution of an otherwise reasonable plan. To address this, we propose Duet-PRM, a generative PRM that separately predicts plan-level reliability and step-level correctness. We construct the required factorized supervision through a fully automated pipeline based on multiple independent executions, without human annotation or auxiliary LLMs. Across four mathematical reasoning benchmarks, the two reward signals provide complementary information, and their combination consistently improves chain discrimination and Best-of-N selection over either component alone. Duet-PRM achieves the highest average Best-of-8 accuracy of 63.4% among the evaluated PRMs, closing 14.0% of the remaining gap between majority voting and oracle accuracy, nearly twice the 7.4% achieved by the strongest competing PRM. Further analysis links higher predicted plan scores to higher reasoning success rates and shows that plan-level evidence can correct selection errors. Beyond post-hoc selection, we further use the two scores to guide replanning and local step repair during generation, improving final-answer accuracy on trajectories with accepted interventions.",
+        "source": "chatpaper",
+        "source_name": "ChatPaper/AI",
+        "citation_count": 0,
+        "published_date": "2026-12-02",
+        "authors": [
+          "Zhimin Lin",
+          "Morunliu Yang",
+          "Chen Zhong",
+          "Juntao Li",
+          "Min Zhang"
+        ]
+      },
+      {
+        "title": "On the Robust Generation of Synthetic Financial Statements",
+        "slug": "on-the-robust-generation-of-synthetic-financial-statements",
+        "url": "https://arxiv.org/abs/2612.02096",
+        "abstract": "Synthetic financial statements help address limited public data and the rarity of complex capital structures, allowing practitioners to expand training datasets and simulate scenarios. This paper compares modern synthetic generation methods and introduces a shared pre-processing pipeline for financial statements that handles zero-inflated fields and normalization, ensuring a fair comparison. We pay special attention to Bayesian Networks, which encode domain knowledge, enforce accounting rules, and support evidence-conditioned sampling and ``what if?'' simulation. Results show that while deep generative models achieve strong distributional fidelity, Bayesian Networks offer clear advantages in modeling transitions between reporting periods and in scenario simulation.",
+        "source": "chatpaper",
+        "source_name": "ChatPaper/AI",
+        "citation_count": 0,
+        "published_date": "2026-12-02",
+        "authors": [
+          "Alfredo Garrachón Ruiz",
+          "Tomás de la Rosa",
+          "Daniel Borrajo"
+        ]
+      },
+      {
+        "title": "Beyond Pointwise: Learning Global Ranking Preferences for Efficient LLM Reranking",
+        "slug": "beyond-pointwise-learning-global-ranking-preferences-for",
+        "url": "https://arxiv.org/abs/2612.02056",
+        "abstract": "Large language model rerankers predominantly follow pointwise or listwise paradigms. Pointwise rerankers score query-passage pairs independently and therefore support parallel inference, but conventional pointwise training does not directly constrain within-query candidate ordering. Listwise rerankers expose candidates jointly and learn such global ranking preferences, but their candidate windows and sequential ranking generation incur substantially higher latency. Does learning global ranking preferences necessarily require costly listwise inference? We answer this question with GloP, which decouples comparison-aware training from listwise deployment. During training, GloP groups candidates by query, derives all strict ranking preferences implied by each observed candidate ordering, and applies RankNet to token-derived scores alongside token cross-entropy. At inference, query grouping and the ranking loss are removed, and the model scores candidates independently as in pointwise reranking. Across three backbones on BEIR, BRIGHT, and TREC-DL, GloP consistently outperforms its pointwise and listwise counterparts while maintaining pointwise-level inference efficiency. Against strong baselines, it achieves the highest average NDCG@10 on each benchmark, outperforming representative pointwise and listwise rerankers as well as rerankers enhanced with chain-of-thought reasoning. Applied as a plug-in objective, GloP also improves 11 of 12 aggregate results for existing fine-tuned rerankers. These findings show that global ranking preferences can strengthen ranking effectiveness without importing listwise computation into deployment.",
+        "source": "chatpaper",
+        "source_name": "ChatPaper/AI",
+        "citation_count": 0,
+        "published_date": "2026-12-02",
+        "authors": [
+          "Lei Huang",
+          "Jingrong Xie",
+          "Peiying Wang",
+          "Jiawei Li",
+          "Xianglong Zhai"
+        ]
+      },
+      {
+        "title": "Trajectory-Cost Optimization for Multi-Stage LLM Routing with Finite-Sample Deployment Guarantees",
+        "slug": "trajectory-cost-optimization-for-multi-stage-llm-routing",
+        "url": "https://arxiv.org/abs/2612.02027",
+        "abstract": "Multi-stage LLM routing reduces serving cost by deciding after each model call whether to commit the current answer, continue to another model, or defer to a human. Existing cost-aware routers lack finite-sample deployment guarantees, whereas risk-control methods certify prespecified policy families and typically treat cost only post hoc. Consequently, they may spend expensive model calls on queries unlikely to benefit from escalation and cannot directly minimize cost under explicit deployment constraints. To address this gap, we introduce Boundary-Adaptive Bellman Routing (BABR), a certified constrained-control framework for minimizing expected trajectory cost over finite acyclic model graphs under joint selective-risk and minimum-automation-coverage constraints. Its central principle is that routing should depend not only on the current-answer risk, but also on whether any legal continuation is worth its trajectory cost. BABR turns this principle into certified trajectory-level control: using action costs and downstream continuation values, it determines when to commit, which legal successor to invoke, and when to defer, while providing independent finite-sample certification of the selected policy for selective risk and minimum automation coverage. We further establish theoretical guarantees for policy structure, within-class population cost near-optimality, and joint finite-sample deployment validity. To the best of our knowledge, BABR is the first framework to combine post-call trajectory-cost optimization with finite-sample guarantees on both constraints. Across all evaluated settings, BABR outperforms strong topology-matched baselines in paired trajectory cost while preserving a certified operating region comparable to, and often larger than, those of the baselines. Code is available at \\url{https://github.com/XLIAaron/BABR}.",
+        "source": "chatpaper",
+        "source_name": "ChatPaper/AI",
+        "citation_count": 0,
+        "published_date": "2026-12-02",
+        "authors": [
+          "Xueyang Li",
+          "Naihao Xu",
+          "Gelei Xu",
+          "Ching-Hao Chiu",
+          "Kun Huang",
+          "Danny Z. Chen",
+          "Yiyu Shi"
+        ]
+      },
+      {
+        "title": "Beyond Reweighting: Architectural Post-Training for Reasoning LLMs",
+        "slug": "beyond-reweighting-architectural-post-training-for-reasoning",
+        "url": "https://arxiv.org/abs/2612.02014",
+        "abstract": "Adaptation of reasoning language models is dominated by data-driven post-training: parameter reweighting tunes the values of existing parameters and harness adaptation tunes the surrounding scaffold, but neither changes what the model computes. We propose Architectural Post-Training (APT), a post-training paradigm whose primary free variable is the architecture rather than the data: APT rewires the pretrained computation graph in place, freezes the backbone, and trains only the inserted modules, preserving the world knowledge and behavioral conventions acquired during pretraining and post-training while costing orders of magnitude less data and compute than training a new architecture from scratch. We validate the paradigm on two model families that are otherwise trained from scratch. Attaching a decision head to a long-context reasoning model turns it into an instant decision model that emits explicit probabilities over a small action set in a single step, replacing verbose chain-of-thought generation with committed decisions. Splitting the Transformer into three stages and iterating a frozen middle core a variable number of times turns it into a looped reasoner, trading explicit chain-of-thought tokens for latent computation. These instantiations are evidence for the paradigm, not its definition. We separate the loosely related work that circulates under the \"System One model\" and \"Recursive Language model\" labels, formulate APT as constrained adaptation of new modules, specify an evaluation protocol on a public leaderboard and on SWE-bench Verified in both wall-clock time and token consumption, and provide a reference implementation.",
+        "source": "chatpaper",
+        "source_name": "ChatPaper/AI",
+        "citation_count": 0,
+        "published_date": "2026-12-02",
+        "authors": [
+          "BoHao Chen"
+        ]
+      },
+      {
+        "title": "Where Modal Logic Meets Machine Learning: Graph Neural Networks",
+        "slug": "where-modal-logic-meets-machine-learning-graph-neural",
+        "url": "https://arxiv.org/abs/2612.02011",
+        "abstract": "Graph neural networks (GNNs) are a popular graph learning model whose expressive power is closely linked to that of modal logic. In this survey, we provide an overview of the known connections between GNNs and modal logic. We cover expressive power, static analysis, verification, explanation, graph transformers, as well as expressive extensions that take GNNs beyond the Weisfeiler-Leman barrier.",
+        "source": "chatpaper",
+        "source_name": "ChatPaper/AI",
+        "citation_count": 0,
+        "published_date": "2026-12-02",
+        "authors": [
+          "Antti Kuusito",
+          "Carsten Lutz"
+        ]
+      },
+      {
+        "title": "How to Guide Relation-Free Graphs? Coverage-Aware Graph Retrieval-Augmented Generation via Syntax-Constrained Propagation",
+        "slug": "how-to-guide-relation-free-graphs-coverage-aware-graph",
+        "url": "https://arxiv.org/abs/2612.01979",
+        "abstract": "Relation-free graph-based retrieval-augmented generation avoids complex relationship extraction and is crucial for improving large language model performance. However, while existing methods reduce offline indexing costs, they are prone to relation mismatch during graph propagation and overlook the diverse coverage of evidence across query relationships. To address these issues, we propose SynCoRAG, a lightweight graph retrieval method that integrates Syntactic constraints and evidence Coverage awareness. Specifically, we first construct a relation-free syntactic hierarchical graph that incorporates syntactic knowledge in the offline indexing stage and use syntactic relation matching as a complementary constraint beyond semantic similarity in the online propagation stage, which achieves relation-aware entity activation while maintaining linear scalability. Furthermore, we design a coverage-aware evidence retrieval mechanism that uses Personalized PageRank to recall globally relevant passages and then evaluates the marginal coverage gain of candidate passages for different query relations in the local context, thereby balancing retrieval relevance and relation completeness. We conduct large-scale experiments on 4 multi-hop question answering benchmark datasets. Experimental results show that SynCoRAG improves performance under a limited budget and provides a competitive solution for multi-hop retrieval on relation-free graphs.",
+        "source": "chatpaper",
+        "source_name": "ChatPaper/AI",
+        "citation_count": 0,
+        "published_date": "2026-12-02",
+        "authors": [
+          "Jiyu Tian",
+          "Liming Chen"
+        ]
+      },
+      {
+        "title": "D-ACR: Dialogue-Aware Context Retrieval for Long-Term Conversational Memory",
+        "slug": "d-acr-dialogue-aware-context-retrieval-for-long-term",
+        "url": "https://arxiv.org/abs/2612.01976",
+        "abstract": "AI assistants now accumulate conversation history spanning days, months, or years, making retrieval of past context essential for grounded responses. Users may seek specific details from prior interactions, either explicitly through history search or implicitly during ongoing conversations. Unlike typical document retrieval in RAG settings, dialogue history forms a coherent sequential discourse in which the meaning of an utterance depends on its surrounding context. Existing approaches construct dialogue retrieval units through segmentation, summarization, or hybrid memory construction, but these units are constructed offline and therefore cannot adapt to the information needs expressed by the current query. We propose D-ACR (Dialogue-Aware Context Retrieval), which dynamically identifies relevant segments at query time via KadaneDial, our adaptation of Kadane's maximum-subarray algorithm to the dialogue domain. Across four conversational memory benchmarks and four backbone LLMs, D-ACR achieves the highest retrieval hit and recall while retrieving fewer turns than other strong methods, and maintains stable performance regardless of the backbone LLM.",
+        "source": "chatpaper",
+        "source_name": "ChatPaper/AI",
+        "citation_count": 0,
+        "published_date": "2026-12-02",
+        "authors": [
+          "Nayoung Choi",
+          "Jonathan Zhang",
+          "Jinho D. Choi"
+        ]
+      },
+      {
+        "title": "Self-Validating Heuristics: Reliable Delivery under Distribution Shift in Language-Model-Driven Online Heuristic Design",
+        "slug": "self-validating-heuristics-reliable-delivery-under",
+        "url": "https://arxiv.org/abs/2612.01959",
+        "abstract": "Language-model-driven heuristic search evolves programs on few training instances and delivers the training winner. Under distribution shift this winner often fails despite better archived programs. Most remedies alter training; we propose runtime self-validation. At deployment, it replays a greedily chosen archive portfolio plus a reference rule on the observed prefix and continues with the winner, using fixed checkpoints to bound replayed placements in bin packing. On the main online bin-packing group, self-validation lowers waste from 2.31 to 1.85 percent and brings all 61 archives below BestFit on the test set. It passes pre-specified tests on 540 new-seed instances and 180 from three held-out generators. On new instances of the test families, its archived programs lower waste by about 0.17 points beyond a switch between two classical rules. On the held-out generators it removes the collapse of pool delivery (8.56 to 4.89 percent) and is level with that switch (4.85). On an online knapsack it cuts the gap from 10.1 to 3.2 percent (3.1 with two members). Across four matched searches, the best retained programs differ by at most 0.14 points; the delivered programs, by up to 3.7.",
+        "source": "chatpaper",
+        "source_name": "ChatPaper/AI",
+        "citation_count": 0,
+        "published_date": "2026-12-02",
+        "authors": [
+          "Tianyu Wang",
+          "Xi Vincent Wang",
+          "Lihui Wang",
+          "Mian Li"
+        ]
+      },
+      {
+        "title": "When to End, Which to Invoke Next: Transition-Aware Tokenized Procedural Memory for LLMs",
+        "slug": "when-to-end-which-to-invoke-next-transition-aware-tokenized",
+        "url": "https://arxiv.org/abs/2612.01955",
+        "abstract": "One-Token Procedural Memory TokMem has recently emerged as a parameter-efficient paradigm for storing and reusing task-solving procedures in large language models (LLMs), where each procedure is encoded as a compact memory token. This paper investigates a more challenging scenario in which a LLM must reliably orchestrate a sequence of consecutive procedure recalls within a single generation. We identify a fundamental limitation of TokMem-style procedure chaining: while memory tokens provide explicit entry points to individual procedures, the transitions between procedures remain implicit. This overlooked handoff mechanism causes next-procedure selection to become increasingly fragile as procedural chains grow longer. To address this issue, we propose Transition-Aware Procedural Memory (TapMem), a lightweight framework that explicitly models inter-procedure handoffs. The key insight behind TapMem is to formulate each procedure transition as a boundary-conditioned selection problem. Since the next procedure should be selected only after the current procedure-guided span ends, TapMem first introduces Explicit Termination Signal, to make this completion boundary observable. Building on the resulting boundary representation, TapMem further incorporates a Transition-Conditioned Routing Adapter to generate a context-dependent correction over candidate memory-token logits. By intervening only at transition positions and only over memory-token logits, TapMem preserves the original full-vocabulary autoregressive generation process while improving the sparse procedural decisions required for reliable multi-step orchestration. Extensive experiments across diverse procedure-recall settings demonstrate that TapMem achieves promising performance.",
+        "source": "chatpaper",
+        "source_name": "ChatPaper/AI",
+        "citation_count": 0,
+        "published_date": "2026-12-02",
+        "authors": [
+          "Ruochen Cui",
+          "Qianqian Xu",
+          "Shilong Bao",
+          "Boyu Han",
+          "Zhiyong Yang",
+          "Qingming Huang"
+        ]
+      },
+      {
+        "title": "When Budget Forcing Fails: Forced \"Wait\" Extensions Add Little Beyond the Token Cap and Run-to-Run Noise",
+        "slug": "when-budget-forcing-fails-forced-wait-extensions-add-little",
+        "url": "https://arxiv.org/abs/2612.02436",
+        "abstract": "Budget forcing, introduced with s1, controls a reasoning model's thinking in two ways: it caps thinking at a token budget, and it extends thinking by suppressing the end-of-thinking delimiter and appending \"Wait\". The extension is credited with raising AIME 2024 accuracy of s1-32B from 50.0% to 56.7%. Prior work has already reported that most of the scaling comes from the cap and that forced extension is unreliable; we do not claim that as new. We measure how large the extension effect is and how much of what single runs show is noise, using about 410,000 generated answers from ten open models and a paired re-analysis of the s1 authors' released outputs. (i) With s1-32B on 150 competition problems and four runs, where each forcing level continues the same trace, four forced Waits change accuracy by +0.67 points (95% CI [-0.67, +2.00]) for 28% more thinking tokens: equivalent to zero within a pre-specified +/-5-point margin, and excluding a gain of the published size. (ii) On the same traces, cutting thinking at 2,000 tokens costs 10.8 points [7.3, 14.7]: the scaling curve is a truncation curve. (iii) In the authors' own files the headline gain is two problems of 30 (exact p=0.50), and none of 42 forcing comparisons is significant. (iv) Across six reasoning models at an 8,192-token budget the effect is small and positive (+1.24 points [+0.62, +1.89]), comes from two models, and changes sign with how capped traces are scored. (v) Identical greedy requests flip the grade of 3-7% of reasoning-model answers, and a simulated 30-problem study reports a gain of at least 6.7 points 6% of the time with paired traces and 23% with separate runs when the true effect is +0.67. Forcing fails clearly in one case, a small distilled model driven to loop until the cap; elsewhere it mostly does little, at a cost. Our pipeline does not reproduce the published s1-32B baseline, a limit we discuss.",
+        "source": "chatpaper",
+        "source_name": "ChatPaper/Computation and Language",
+        "citation_count": 0,
+        "published_date": "2026-12-02",
+        "authors": [
+          "Luis Leal"
+        ]
+      },
+      {
+        "title": "Tagging Accuracy Analysis on Part-of-Speech Taggers",
+        "slug": "tagging-accuracy-analysis-on-part-of-speech-taggers",
+        "url": "https://arxiv.org/abs/2612.02391",
+        "abstract": "Part of Speech (POS) Tagging can be applied by several tools and several programming languages. This work focuses on the Natural Language Toolkit (NLTK) library in the Python environment and the gold standard corpora installable. The corpora and tagging methods are analyzed and com- pared by using the Python language. Different taggers are analyzed according to their tagging ac- curacies with data from three different corpora. In this study, we have analyzed Brown, Penn Treebank and NPS Chat corpuses. The taggers we have used for the analysis are; default tagger, regex tagger, n-gram taggers. We have applied all taggers to these three corpuses, resultantly we have shown that whereas Unigram tagger does the best tagging in all corpora, the combination of taggers does better if it is correctly ordered. Additionally, we have seen that NPS Chat Corpus gives different accuracy results than the other two corpuses.",
+        "source": "chatpaper",
+        "source_name": "ChatPaper/Computation and Language",
+        "citation_count": 0,
+        "published_date": "2026-12-02",
+        "authors": [
+          "Semih Yumusak",
+          "Erdogan Dogdu",
+          "Halife Kodaz"
+        ]
+      },
+      {
+        "title": "Investigating Soft Evasive Refusal in LLMs: Distractors Push Models Toward a Steerable Direction",
+        "slug": "investigating-soft-evasive-refusal-in-llms-distractors-push",
+        "url": "https://arxiv.org/abs/2612.02348",
+        "abstract": "Even when every supporting passage is in context, language models sometimes leave multi-hop questions unanswered, claiming information is missing, listing steps they never carry out, or staying \\url{http://vague.We} call this behavior soft evasive refusal (SER).Accuracy and refusal-phrase detection miss SER, which leaves open how it arises inside the model and what triggers it. We investigate SER in Llama-3.1-8B-Instruct on MUSIQUE through its internal state before it answers. A judge labels natural responses as SER or diligent, and the difference between the two groups' internal states defines the SER direction. We find that SER is visible before the model writes, as this direction predicts SER on new questions and steering along it raises SER far more than a random direction of the same size. The readout replicates on 180 further questions and in Gemma-2-9B and Llama-3.2-3B, and it still predicts wrong answers when the prompt forbids claims of missing information. Without steering, four distractor paragraphs push the model toward the direction and raise SER on 150 questions from 19% to 31%, whereas filler text of the same length does neither. Distraction can therefore stop a model from attempting an answer, in addition to corrupting its reasoning. Failures caused by distractors are fragile, as steering away and other perturbations repair many of them. The direction also shares a component with justified abstention, which means that any repair of SER must separate the two.",
+        "source": "chatpaper",
+        "source_name": "ChatPaper/Computation and Language",
+        "citation_count": 0,
+        "published_date": "2026-12-02",
+        "authors": [
+          "Jiaojiao Han",
+          "Sheldon Yu",
+          "Mingyu Jin",
+          "Wujiang Xu",
+          "Julian McAuley"
+        ]
+      },
+      {
+        "title": "Symbolic Category Entropy: A New Entropy Metric for Order-Sensitive Narrative Semantics",
+        "slug": "symbolic-category-entropy-a-new-entropy-metric-for-order",
+        "url": "https://arxiv.org/abs/2612.02310",
+        "abstract": "Many existing Natural Language Processing (NLP) methods described as semantic fail to detect the destruction of meaning when text is shuffled, exposing a discriminant validity gap in computational semantics. We introduce Symbolic Category Entropy (SE or S$\\Sigma$, a metric that information-theoretically measures motif concentration. Motifs are defined as semantic categories indexed by certain tokens (words or phrases). Symbolic Category Entropy tracks an important theoretical construct for semantics: the narrative semantic motif structures theorized by Lubomir Dolezel. A Shuffle Test is applied to seven widely-used NLP methods and to SE on two datasets, Genesis 1-3 (KJV) and Tolkien's The Fellowship of the Ring. No comparison method achieves Strong detection (d >= 1.5) on sentence-shuffle; SE is the only method to do so (d = 1.70, LOTR), and the only method achieving Strong on both word-shuffle and sentence-shuffle simultaneously. Symbolic Category Entropy is quantified via Cohen's d on the per-window $\\ell_2$-norm of the S$\\Sigma$ KL-contribution vector and visualized using heatmaps. SE consistently shows distinguishable outputs that contrast original, word-shuffled, and sentence-shuffled versions of corpora. This demonstrates order-sensitive semantic measurement where all seven comparison methods fall short.",
+        "source": "chatpaper",
+        "source_name": "ChatPaper/Computation and Language",
+        "citation_count": 0,
+        "published_date": "2026-12-02",
+        "authors": [
+          "Michael Kurian",
+          "Carlos Monroy"
+        ]
+      }
+    ]
+  }
+}
