@@ -1,0 +1,719 @@
+[
+  {
+    "item": {
+      "source": "rss",
+      "source_name": "HuggingFace Blog",
+      "title": "Welcome Qwen 4: Cutting-edge intelligence on-device",
+      "url": "https://huggingface.co/blog/qwen4",
+      "authors": [],
+      "abstract": "Back to Articles Welcome Qwen 4: Cutting-edge intelligence on-device Published December 4, 2026 Update on GitHub Upvote 191 +185 merve merve Follow Adina Yakefu AdinaY Follow Pedro Cuenca pcuenq Follow Albert Villanova del Moral albertvillanova Follow Jun Kim Jundot Follow Anton Vlasjuk AntonV Follow Xuan-Son Nguyen ngxson Follow ben burtenshaw burtenshaw Follow Aritra Roy Gosthipaty ariG23498 Follow Alvaro Bartolome alvarobartt Follow Qwen4-35B-A3B by the Alibaba Qwen Team is out on Hugging Face! Following the architectural preview in Qwen3.8-Flash-Next, Qwen4-35B-A3B brings Qwen's full next-generation hybrid design into production. It is a natively multimodal Mixture-of-Experts (MoE) model with ~35B main parameters and ~3.8B active parameters per token and ~20.5B Per-Layer N-gram Embedding (PLE) parameters (~56B total). It supports native text, image, and video inputs, a 1M token context window , and is licensed under Apache-2.0 . We collaborated with the Qwen Team to ship day-0 support across transformers, llama.cpp, Llama App, vLLM, SGLang, MLX, Inference Providers, and Inference Endpoints. This post walks through the salient features of the architecture, how to run it, and how to fine-tune it for your own tasks. TL;DR Architecture: Multimodal MoE with 256 routed experts, ~35B parameters with ~3.8B active, plus ~20.5B per-layer n-gram embeddings. Modalities & Context: Native text, image, and video inputs → text output, with a 1M token native context window. Checkpoints: BF16, FP8, OMLX, GGUF quantized versions Inference: Multi-Token Prediction (MTP) drafter for GGUF and OMLX, adjustable reasoning_effort levels (\"xhigh\", \"high\", \"low\", \"off\"). Day-0 Ecosystem support: transformers, llama.cpp / Llama App, vLLM, SGLang, TRL, Inference Providers, and Inference Endpoints. What is new with Qwen4? Qwen4-35B-A3B is a multimodal mixture-of-experts model with 1M-token context window. The text decoder repeats the same four-layer pattern ten times. The first three layers use Gated DeltaNet, which updates a fixed-size memory as it reads each token. The fourth uses Qwen Sparse Attention (QSA), which lets the current token look back at individual tokens from anywhere in the context. To decide where to look, a small indexer groups tokens in groups of four tokens and averages their keys. For each query, it picks up to 512 groups. The attention layer then reads the individual tokens in those groups, plus any tokens in the last unfinished group. That gives it up to 2,048 selected tokens and at most three more at the end. Qwen4-35B-A3B also changes how information moves between layers. Each token starts with four copies of its 2,048-dimensional embedding. These become four residual streams. Before each attention or MoE block, learned gates mix the streams into a single input. The eight selected experts and the shared expert process that input and produce one combined output. Each stream then adds a scaled copy of that same output to its own state. A learned gate sets the scale separately for each stream. One of the biggest pieces of the model sits in the second decoder layer. This layer has a per-layer embedding table (PLE), which consists of 20.5B parameters. Each token reads just 16 rows of the PLE table. Eight lookups encode the last two tokens and the other eight lookups encode the last three tokens (the current token and two tokens immediately before that). The layer joins those 16 embeddings into one, gates their contribution to each residual stream, and uses a short convolution to mix in nearby patterns. The model employs a vision transformer to encode images and video. The ViT reads images into 16 × 16 patches and merges each 2 × 2 group of spatial patches into one visual token, which is passed to the text decoder. For video, the processor samples 2 frames per second and groups consecutive sampled frames into pairs. The vision transformer then lets every patch attend to every other patch within that frame pair. Benchmark Results Qwen team has published the model benchmarks in the model card, we have picked community favorites across different tasks below. Qwen4-35B-A3B punches way above its size and class across various benchmarks. For example, it is comparable to the much larger Qwen 3.8 Flash Next, or even better in some tasks. Inference Support Qwen4-35B-A3B ships with day-0 support in transformers, llama.cpp, vLLM, SGLang, Inference Providers, and Inference Endpoints. Transformers The quickest way to run the model is the any-to-any pipeline: from transformers import pipeline pipe = pipeline( \"image-text-to-text\" , model= \"Qwen/Qwen4-35B-A3B\" , processor= \"huggingface/Qwen4-35B-A3B-processor\" , device_map= \"auto\" ) messages = [{ \"role\" : \"user\" , \"content\" : \"Who are you?\" }]\noutputs = pipe(messages, max_new_tokens= 2048 , return_full_text= False ) print (outputs[ 0 ][ \"generated_text\" ]) Going one level lower, you can load the model and processor with the auto classes, AutoModelForMultimodalLM and AutoProcessor . You can control reasoning effort directly, it takes four values ( \"xhigh\" , \"high\" , \"low\" , or \"off” ) and defaults to high if no value is provided. from transformers import AutoModelForMultimodalLM, AutoProcessor model_id = \"Qwen/Qwen4-35B-A3B\" processor = AutoProcessor.from_pretrained( \"huggingface/Qwen4-35B-A3B-processor\" )\nmodel = AutoModelForMultimodalLM.from_pretrained( model_id, device_map= \"auto\" ) messages = [{ \"role\" : \"user\" , \"content\" : \"Who are you?\" }]\ninputs = processor.apply_chat_template( messages, add_generation_prompt= True , tokenize= True , return_dict= True , return_tensors= \"pt\" , reasoning_effort= \"off\" , # \"xhigh\", \"high\", \"low\", or \"off ).to(model.device) outputs = model.generate(**inputs, max_new_tokens= 512 ) print (processor.batch_decode(outputs, skip_special_tokens= True )) Inference with different modalities In the following sections we will showcase how to run inference on different modalities. A common setup for all the sections will be to load the model and the processor. from transformers import AutoModelForMultimodalLM, AutoProcessor model_id = \"Qwen/Qwen4-35B-A3B\" processor = AutoProcessor.from_pretrained( \"huggingface/Qwen4-35B-A3B-processor\" )\nmodel = AutoModelForMultimodalLM.from_pretrained( model_id, device_map= \"auto\" ) Text-only inference messages = [ { \"role\" : \"system\" , \"content\" : \"You should only answer with a number.\" }, { \"role\" : \"user\" , \"content\" : \"What is 17 * 23?\" },\n] inputs = processor.apply_chat_template( messages, add_generation_prompt= True , tokenize= True , return_dict= True , return_tensors= \"pt\" , reasoning_effort= \"off\" , # \"xhigh\", \"high\", \"low\", or \"off ).to(model.device) outputs = model.generate(**inputs, max_new_tokens= 512 ) print (processor.batch_decode(outputs, skip_special_tokens= True )) Images and text To run inference with image and text you can simply add images to the messages and pass them to apply_chat_template . messages = [ { \"role\" : \"user\" , \"content\" : [ { \"type\" : \"image\" , \"image\" : \"https://huggingface.co/datasets/huggingface/documentation-images/resolve/main/llama.cpp/pills.jpg\" }, { \"type\" : \"text\" , \"text\" : \"Do the components of these drugs interact with each other?\" }, ], }\n] inputs = processor.apply_chat_template( messages, add_generation_prompt= True , tokenize= True , return_dict= True , return_tensors= \"pt\" , reasoning_effort= \"off\" , ).to(model.device) outputs = model.generate(**inputs, max_new_tokens= 512 ) print (processor.batch_decode(outputs, skip_special_tokens= True )) Video inference Similarly, you can also add videos to the messages and pass them to apply_chat_template . Note that you need to have torchcodec and ffmpeg installed. messages = [ { \"role\" : \"user\" , \"content\" : [ { \"type\" : \"video\" , \"video\" : \"https://huggingface.co/datasets/huggingface/documentation-images/resolve/main/llama.cpp/pf.mp4\" }, { \"type\" : \"text\" , \"text\" : \"What is this video about?\" }, ], }\n] inputs = processor.",
+      "published_date": "2026-12-04",
+      "tags": [],
+      "organization": "HuggingFace",
+      "raw_metadata": {
+        "feed_name": "HuggingFace Blog",
+        "feed_url": "https://huggingface.co/blog/feed.xml"
+      }
+    },
+    "rule_score": 38.0,
+    "rule_reasons": [
+      "🔥 熱門關鍵字: reasoning, moe, mixture of experts, multimodal",
+      "⚖️ 來源權重: rss +15",
+      "💡 標題含新穎性訊號"
+    ],
+    "llm_score": 79,
+    "llm_reason": "開源多模態 MoE 兼具部署與微調指南，但架構已有預覽。",
+    "novelty": 9,
+    "impact": 15,
+    "trending": 19,
+    "practicality": 18,
+    "blog_worthiness": 18
+  },
+  {
+    "item": {
+      "source": "rss",
+      "source_name": "MarkTechPost",
+      "title": "Meet MiniMax M4: A 2.74T Open-Weight MoE Model Built for Chip Limits",
+      "url": "https://www.marktechpost.com/2026/12/03/minimax-m4-open-weight-2-74t-moe-model/",
+      "authors": [
+        "Asif Razzaq"
+      ],
+      "abstract": "MiniMax has released MiniMax M4 , a natively multimodal Mixture-of-Experts model with 2.74T total parameters, 66B active per token, and a 1M-token context . For developers, M4 is built to run well on accelerators with far less HBM than NVIDIA’s flagships. It is live on the MiniMax API at $0.80 input and $3.10 output per 1M tokens . MiniMax M4 is an open-weight MoE model from MiniMax designed to scale intelligence under compute constraints. The research team frames the problem directly. Many accelerators have limited HBM. Long agent sessions grow the KV cache per request. Larger models leave even less memory for active requests. M4 has 68 layers with a hidden size of 7,168. The first 4 layers are dense. Each MoE layer has 384 routed experts with top-4 routing, and 1 shared expert. M4 uses MiniMax Sparse Attention 2 (MSA2) in every attention layer. A lightweight Index Branch scores context in 16-token blocks. It selects 128 blocks, a 2,048-token budget per query. A Main Branch then runs exact softmax attention over only those tokens. The main branch uses 128 query heads sharing a single KV head of dimension 256. MiniMax says this cuts per-token KV memory 4x versus the original MSA. The indexer runs 2 layers ahead. That lookahead powers MFlashKV . Full session histories sit on local or remote SSDs. HBM keeps compressed indices and hot blocks. Because block selection is known 2 layers early, SSD reads overlap with computation. Routed experts use block-scaled FP4 through quantization-aware training. Training, rollouts and deployment share one scheme. Pre-training ran sparse attention from scratch at a 24K sequence length. Mid-training extended context to 192K, then 1M tokens. Post-training trained 28 domain-specialized RL experts in parallel across clusters. Multi-teacher on-policy distillation (MOPD) then merged them into one model. The report puts mid-training and RL at 20% and 21% of pre-training compute. All scores are self-reported by MiniMax, at Max reasoning effort. Claude Fable 5.2 scores 73.3 on SWE-Marathon v1.2 versus M4’s 44.0. Kimi K3.1 Pro leads M4 on Terminal Bench 4.1, 68.2 to 56.6. M4 supports 5 effort levels: low, medium, high, xhigh and max. Moving from low to max adds 18.3 points on internal Code++ at 1.5x the output tokens. MiniMax’s hmain claim is about serving. On a Huawei Ascend 950DT, M4 reaches 1,589 tokens/s per chip at 100 tokens/s per user . MiniMax says that matches GB300-served peers. Yet the 950DT has 0.50x the HBM capacity and 0.13x the FP4 peak of a GB300. GB200/GB300 baselines come from SemiAnalysis InferenceX. MiniMax’s team also claims 3x the throughput of Kimi K3.1 on GB300 at 100 TPS. No minimum VRAM or GPU count is published for self-hosting. Benchmark rows come from Table 2 of the MiniMax M4 technical report (self-reported). DeepSeek scores are for the V4.1-Flash-1017 version. Use model ID MiniMax-M4 . Pricing is $0.80 input, $3.10 output and $0.05 cache read per 1M tokens . M4 also appears in MiniMax Code , the company’s desktop, web, mobile and terminal agent, and in the M Plan subscription. The public model has reduced cybersecurity capabilities; a separate Cyber edition goes to vetted institutions. Check out the technical report , the GitHub repo and API pricing . You can check the deployment options and specs here through our GPULeaderboard.com chrome extension . Also, feel free to follow us on Twitter and don’t forget to join our 150k+ML SubReddit and Subscribe to our Newsletter . Wait! are you on telegram? now you can join us on telegram as well. Need to partner with us for promoting your GitHub Repo OR Hugging Face Page OR Product Release OR Webinar etc.? Connect with us The post Meet MiniMax M4: A 2.74T Open-Weight MoE Model Built for Chip Limits appeared first on MarkTechPost .",
+      "published_date": "2026-12-04",
+      "tags": [
+        "Agentic AI",
+        "AI Infrastructure",
+        "AI Shorts",
+        "Applications",
+        "Artificial Intelligence",
+        "Editors Pick",
+        "Enterprise AI",
+        "For Devs",
+        "Harness",
+        "Language Model",
+        "Large Language Model",
+        "New Releases",
+        "Software Engineering",
+        "Staff",
+        "Tech News",
+        "Technology"
+      ],
+      "organization": "",
+      "raw_metadata": {
+        "feed_name": "MarkTechPost",
+        "feed_url": "https://www.marktechpost.com/feed/"
+      }
+    },
+    "rule_score": 33.0,
+    "rule_reasons": [
+      "🔥 熱門關鍵字: agent, reasoning, post-training, moe, mixture of experts",
+      "⚖️ 來源權重: rss +15"
+    ],
+    "llm_score": 74,
+    "llm_reason": "稀疏注意力結合預取與 SSD 卸載，降低長上下文的顯存壓力",
+    "novelty": 14,
+    "impact": 14,
+    "trending": 15,
+    "practicality": 14,
+    "blog_worthiness": 17
+  },
+  {
+    "item": {
+      "source": "rss",
+      "source_name": "IBM Research",
+      "title": "IBM is open sourcing CoFrNets",
+      "url": "https://research.ibm.com/blog/ibm-is-open-sourcing-cofrnets?utm_medium=rss&utm_source=rss",
+      "authors": [],
+      "abstract": "We are excited to open source CoFrNets (Continued Fraction Networks), a lightweight continued fraction-inspired architecture, through our repository with innovations described below. The repository includes our recent work, which will appear at NeurIPS 2026 next week. 1 The repository allows one to play with and test different variants of CoFrNets in various settings showcasing their flexibility and strength in approximating complicated functions. For instance, one could try the base version with divisions on univariate functions. 2 Or the logarithm-exponential rewrite on real tabular datasets. 1 Or our latest and in many cases best reparametrized version in nanogpt or gpt2 where the FFN (or even attention layers) are replaced by CoFrNets. 3 Beyond this, we encourage you to use the repository for your own application. We also welcome contributions that further extend its capabilities or fix issues that may arise. Training with speed, stability and parsimony CoFrNets are neural networks inspired by the form of continued fractions, which have a ladder-like structure consisting of multiple division operations. One of their main advantages is that they can frugally represent functions with complicated shapes. 4 However, a significant practical hurdle for training and inference is scaling. The division non-linearity scales inefficiently on modern hardware, while small denominators can lead to huge activations, resulting in instability. Together, these factors can spell doom, especially when training deep ladders on large datasets. Earlier this year we showed that irrespective of the depth of the CoFrNet ladder, we now need to perform only one division, with all other operations being matrix additions or multiplications — highly favorable conditions for modern hardware like GPUs. 2 This idea worked so well that we were able to train multi-billion parameter LLMs efficiently . Nonetheless, for stable training of deep ladders we had to incrementally train them layer by layer, thus altering standard pre-training recipes. We now show that we can forgo the added complexity of incremental training by rewriting divisions in terms of logarithms and exponentials. 1 This simple rewrite stabilizes training and inference of deep ladders. We also propose a gated non-expanding CoFrNet architecture to replace multilayer perceptrons in LLMs where with 30-50% fewer parameters we now perform competitively or even better. However, all the approaches mentioned until now require tuning an є parameter which prevents divide-by-zero. 1 , 2 , 4 This makes the optimization non-smooth and hence can affect the final performance of the trained model. Our latest work circumvents this issue in a principled manner, drawing inspiration from physics, and reparametrizes the networks based on a spectral condition. 3 Our reparametrizations also make training more efficient: We no longer must sweep є values. We are now able to successfully train diffusion models for image generation, something that was not possible before. Why does this matter? IBM is one of the world’s leaders in open sourcing cutting edge technology. We believe our repository is consistent with this outlook. It provides the community with tools to try, refine, and extend a promising and novel function class for all kinds of model fitting. Generative modeling is currently the toast of the town, but many promising ideas fail when scaled. So far, we have only seen the benefits of CoFrNets increasing with scale. In fact, when we used CoFrNets with mixture-of-experts (MoE) type of architectures, a critical architectural component of frontier models, we have seen even larger gains in performance. We thus decided now is the right time to open source this technology, so that the community can play with it and expand upon it. We hope that our contribution will positively impact the fast-growing landscape of open models. What’s next Looking ahead, we are excited about the possibility of creating novel optimization procedures for these models. It is well known in the research and practitioner community, and our own experience shows that optimization is the key to training novel architectures. While the community has invested a lot of effort into scaling, improving optimization approaches will help us utilize the full capacity of the models, resulting in better performance — even with smaller models. One promising direction here is the exploration of gradient-free methods and other heuristics. CoFrNets can also be used to model scientific data in domains such as physics, and they can be potentially good surrogates for systems expressed as partial differential equations. The existence of poles in continued fractions may be a benefit there to model the boundary conditions. One could also experiment with other computing frameworks such as Quantum computing or Optical computing. New classical algorithms could arise from such explorations, besides having implementations that work in those frameworks. They could provide a fresh new perspective on the theory and practice of CoFrNets. From an engineering standpoint, it would be fruitful to integrate these models into both open and proprietary LLMs and see if their parsimony holds, where we witness improved performance for a reduced parameter count. Subscribe to our Future Forward newsletter and stay up to date on the latest research news Subscribe to our newsletter References Amit Dhurandhar, Vijil Chenthamarakshan, Karthikeyan Natesan Ramamurthy, Dennis Wei, & Rahul Nair. Non-Expanding Gated Continued Fraction Architecture for Feedforward Layers in Language Models. NeurIPS 2026. ↩ ↩ 2 ↩ 3 ↩ 4 Amit Dhurandhar, Vijil Chenthamarakshan, Dennis Wei, Tejaswini Pedapati, Karthikeyan Natesan Ramamurthy, & Rahul Nair. CoFrGeNet: Continued Fraction Architectures for Language Generation. ICML 2026. ↩ ↩ 2 ↩ 3 Soumyadeep Pal, Amit Dhurandhar, Vijil Chenthamarakshan, Dennis Wei, & Karthikeyan Natesan Ramamurthy. Spec-CoFrGeNet: Reparametrizing Continued Fraction Networks for Stable and Accurate Training. Arxiv 2026. ↩ ↩ 2 Isha Puri, Amit Dhurandhar, Tejaswini Pedapati, Kartikeyan Shanmugam, Dennis Wei, & Kush R. Varshney. CoFrNets: Interpretable Neural Architecture Inspired by Continued Fractions. NeurIPS 2021. ↩ ↩ 2",
+      "published_date": "2026-12-04",
+      "tags": [
+        "AI",
+        "Generative AI",
+        "Technical note"
+      ],
+      "organization": "IBM",
+      "raw_metadata": {
+        "feed_name": "IBM Research",
+        "feed_url": "https://research.ibm.com/rss"
+      }
+    },
+    "rule_score": 33.0,
+    "rule_reasons": [
+      "🔥 熱門關鍵字: moe, mixture of experts, diffusion",
+      "⚖️ 來源權重: rss +15"
+    ],
+    "llm_score": 72,
+    "llm_reason": "開源連分數網路及 GPT 層替換實作，兼具架構與訓練挑戰。",
+    "novelty": 14,
+    "impact": 12,
+    "trending": 13,
+    "practicality": 16,
+    "blog_worthiness": 17
+  },
+  {
+    "item": {
+      "source": "rss",
+      "source_name": "Amazon Science",
+      "title": "Introducing Chronos-3: Steering forecasts with natural language",
+      "url": "https://www.amazon.science/blog/introducing-chronos-3-steering-forecasts-with-natural-language",
+      "authors": [],
+      "abstract": "Time series foundation models (TSFMs) are changing how forecasting is done, allowing users to generate accurate predictions without task-specific training. In the last two years, TSFMs have exploded in popularity and demand, as the download numbers show: since their initial release, the models in Amazon’s Chronos family have been downloaded more than 1.3 billion times from Hugging Face. One year ago, Chronos-2 introduced zero-shot multivariate forecasting and use of covariates. This allowed users to predict coevolving time series (multivariate forecasting) and use additional numerical data to forecast time series that depend on external factors (covariate-informed forecasting). Since the release of Chronos-2, there has been impressive progress on time series forecasting benchmarks, with several new TSFMs being released in the last month. Today, we release Chronos-3, a state-of-the-art time series foundation model that can be steered with natural language. Chronos-3 (Large) ranks first on three comprehensive time series forecasting benchmarks — fev-bench, GIFT-Eval, and TIME — outperforming the other forecasting models we evaluated. On these benchmarks, Chronos-3 (Base) is more accurate than Chronos-2 on 90% of tasks, making it a substantial upgrade for existing Chronos-2 users. Chronos-3 comes in five model sizes (Tiny, Mini, Small, Base, and Large), and even the smallest model, Chronos-3 (Tiny), outperforms Chronos-2. Beyond benchmark accuracy, Chronos-3 addresses a more fundamental limitation of today’s forecasting models. Much useful context isn’t naturally available as numerical time series. Users often have to engineer such context into covariates manually, and some of it exists only as text — for example, holidays, policy changes, event announcements, vendor communications, and deployment notes. Applications Consider holidays: instead of building a holiday covariate, users can simply tell Chronos-3 that next Monday is Easter Monday and that demand fell so much on the last two Easter Mondays. In a grid-load-forecasting example, that note is enough for Chronos-3 to forecast the holiday dip in electricity load. Some context cannot easily be turned into a covariate. Consider a retail scenario: a new store has only a month of sales from its soft opening, with shortened hours and a limited range of products. A note from operations that full trading starts on Saturday, together with information about expected sales patterns once the store is fully open, is enough for Chronos-3 to work with: it adjusts the forecast, even though nothing in the store’s sales history shows the change yet. Text can also describe how multiple time series relate to each other. Consider a multivariate cloud-operations scenario where a team deploys a new model. So far, the new model has run only in shadow mode, receiving copies of about 5% of requests sent to the old model. A deployment note says that production traffic will move to the new model over the next 24 hours. With this note, Chronos-3 forecast demand on the old deployment’s CPU draining to zero while the new model’s demand ramps up, a handover that neither model’s traffic history yet reflects. Innovations Enabling forecast steering required both a new architecture and a new kind of training data. Chronos-3 includes a text encoder that converts text into tokens, which are added as prefix tokens to the time series tokens. Training such a model requires large-scale text-annotated time series, which are not available in the public domain. Instead, we use synthetic-data generators that inject events such as spikes, level shifts, and trends into time series and use text templates to describe each change. Because the text is based on the generator’s own representations of the events, it is accurate by construction, and we can generate it in large quantities. Together, the text templates form a “restricted vocabulary” that describes how text relates to the time series in an abstract, domain-agnostic way. At inference time, a large language model (LLM) translates any domain-specific context into this vocabulary, and Chronos-3 uses it together with the numerical data to generate forecasts. Evaluation We evaluate text-aided forecasting on fev-text, a new benchmark of real and simulated forecasting scenarios and text context, which we developed. Using this context reduces Chronos-3’s forecast error by about 30% on average. When Opus 5.5 translates the context into the restricted vocabulary, Chronos-3 is also about 12 times as fast as having Opus 5.5 revise the Chronos-3 forecast — less than 10 seconds per forecast instead of about 100. Chronos-3 is also far cheaper to run: at Amazon Bedrock on-demand pricing as of December 2026, 1,000 forecasts with Opus 5.5 as the translator cost about $27, against about $1,120 when Opus 5.5 revises the forecast (a cost reduction of about 98%). Chronos-3 can also do something that, to our knowledge, other leading time series foundation models can’t do natively: answer questions about the forecast horizon as a whole. Many practical questions concern a period rather than a single step: How many units will we sell next week? What will peak electricity demand be tomorrow? Most existing TSFMs forecast each time step separately, and those forecasts cannot simply be added up. To see why, consider a product that sells about one unit a week, on an unpredictable day. On any given day the most likely outcome is no sale, so summing the daily forecasts gives zero for the week, even though the most likely weekly total is one. Chronos-3 answers such questions natively. It includes a new aggregation layer that forecasts the total, maximum, or minimum over any number of time steps, together with a measure of the forecast uncertainty. This reduces the error on fev-bench by up to 30% relative to naïvely combining the per-step forecasts. Chronos-3’s state-of-the-art time series performance and ability to steer forecasts based on natural language mark the next step in time series foundation models’ evolution. Chronos-3 is available as open weights under the Apache 2.0 license (links below). We invite researchers and practitioners to engage with Chronos-3 and further push the boundaries on what is possible in forecasting. Learn more Chronos-3 model card Chronos GitHub repository fev-text benchmark",
+      "published_date": "2026-12-04",
+      "tags": [],
+      "organization": "Amazon",
+      "raw_metadata": {
+        "feed_name": "Amazon Science",
+        "feed_url": "https://www.amazon.science/index.rss"
+      }
+    },
+    "rule_score": 43.0,
+    "rule_reasons": [
+      "🏢 頂流機構: Amazon",
+      "🔥 熱門關鍵字: synthetic data",
+      "⚖️ 來源權重: rss +15"
+    ],
+    "llm_score": 60,
+    "llm_reason": "自然語言引導時序預測具潛力，但摘要缺乏方法與部署細節。",
+    "novelty": 11,
+    "impact": 12,
+    "trending": 14,
+    "practicality": 11,
+    "blog_worthiness": 12
+  },
+  {
+    "item": {
+      "source": "rss",
+      "source_name": "MarkTechPost",
+      "title": "Alibaba Releases Qwen4-35B-A3B: Open-Weight MoE Model With 1M Context",
+      "url": "https://www.marktechpost.com/2026/12/04/alibaba-qwen4-35b-a3b-open-weight-moe-1m-context/",
+      "authors": [
+        "Asif Razzaq"
+      ],
+      "abstract": "Alibaba’s Qwen team has released Qwen4-35B-A3B , the first open-weight model in the Qwen4 family . Weights are on Hugging Face and ModelScope under Apache 2.0. Qwen4-35B-A3B is an open-weight MoE model that activates about 3B parameters per token. It reads text, images and video, with a native context of 1,048,576 tokens. Qwen4-35B-A3B is a natively multimodal Mixture-of-Experts model from Alibaba’s Qwen team. It accepts text, image and video input and returns text. It follows Qwen3.8-Flash-Next , the August preview of the Qwen4 architecture. Qwen targets agentic work. The announcement names long-document analysis, enterprise knowledge bases and edge deployment. It claims the model matches Qwen3.8-Flash-Next at about 1/3 the size. Flash-Next has a 125B main model with 6B active. The model card lists 40 layers with a 2,048 hidden size. They repeat 1 block 10 times: 3 Gated DeltaNet layers, then 1 Qwen Sparse Attention layer. Every layer feeds an MoE block. Thinking runs at 4 levels: xhigh, high (default), low and off. The card recommends up to 262,144 reasoning tokens. Qwen published 8 scores in its launch chart . All are self-reported. Per the card footnotes, 4 of them come from Artificial Analysis evaluations. Source: Qwen launch chart, self-reported. Column order follows the comparison set named in the HF blog . The model beats the dense 27B everywhere. It wins 3 of 8 against Flash-Next. “Matches” is therefore a loose fit: the FrontierCode gap is 11 points. Independent data is thinner. Artificial Analysis gives it 25 on its Intelligence Index, against a median of 9 for comparable open models. The 35B name undercounts the files. The n-gram table pushes the Hub listing to 57B parameters. Unsloth’s guide keeps that table on SSD through memory mapping. Unsloth suggests UD-IQ4_XS on a 24 GB device. Its UD-Q4_K_XL quant scored 95.0% against 95.3% for BF16. Day-0 support covers Transformers, vLLM, SGLang, llama.cpp, MLX and Ollama. Check out the model weights on Hugging Face , ModelScope and the Hugging Face technical blog . You can check the deployment options and specs here through our GPULeaderboard.com chrome extension . Also, feel free to follow us on Twitter and don’t forget to join our 150k+ML SubReddit and Subscribe to our Newsletter . Wait! are you on telegram? now you can join us on telegram as well. Need to partner with us for promoting your GitHub Repo OR Hugging Face Page OR Product Release OR Webinar etc.? Connect with us The post Alibaba Releases Qwen4-35B-A3B: Open-Weight MoE Model With 1M Context appeared first on MarkTechPost .",
+      "published_date": "2026-12-04",
+      "tags": [
+        "Agentic AI",
+        "AI Infrastructure",
+        "AI Shorts",
+        "Applications",
+        "Artificial Intelligence",
+        "Editors Pick",
+        "Harness",
+        "Language Model",
+        "Large Language Model",
+        "Machine Learning",
+        "New Releases",
+        "Staff",
+        "Tech News",
+        "Technology"
+      ],
+      "organization": "",
+      "raw_metadata": {
+        "feed_name": "MarkTechPost",
+        "feed_url": "https://www.marktechpost.com/feed/"
+      }
+    },
+    "rule_score": 33.0,
+    "rule_reasons": [
+      "🔥 熱門關鍵字: agentic, reasoning, moe, mixture of experts, multimodal",
+      "⚖️ 來源權重: rss +15"
+    ],
+    "llm_score": 67,
+    "llm_reason": "開放權重結合混合注意力與長上下文，但方法多為既有組合，效能仍待驗證。",
+    "novelty": 8,
+    "impact": 13,
+    "trending": 15,
+    "practicality": 16,
+    "blog_worthiness": 15
+  },
+  {
+    "item": {
+      "source": "rss",
+      "source_name": "Amazon Science",
+      "title": "AWS Trainium4 delivers the full value of 4-bit AI, with almost nothing wasted",
+      "url": "https://www.amazon.science/blog/aws-trainium4-delivers-the-full-value-of-4-bit-ai-with-almost-nothing-wasted",
+      "authors": [],
+      "abstract": "This is a slightly expanded version of a keynote address that Amazon vice president and distinguished engineer Ron Diamant delivered at AWS re:Invent 2026. You’ve likely heard people say that work that used to take months now takes days, and we’re seeing it firsthand on the Trainium team. For instance, one of the most delicate tasks in chip design is tuning a compute circuit for energy efficiency. Finding the perfect balance between a chip’s processing speed and its power consumption is one of the hardest and most precise parts of chip engineering. You have to understand the arithmetic the circuit computes, as well as every transistor and how it’s wired. Every choice you make ripples through the others: save power in one place, and you sacrifice performance somewhere else. This kind of tuning used to take us months, but recently we did it in just under a week. AI agents ran hundreds of power optimization experiments in parallel. Formal verification rejected anything functionally incorrect, electronic-design-automation (EDA) tools simulated performance and power to select the best candidates, and every round built on what the last one learned. The result of this agentic optimization loop was a key Trainium circuit that became 30% more energy efficient! But how did the agents learn to optimize circuits in the first place? Nobody programmed them to do that. In fact, AI models aren't really programmed at all. A better analogy is that they're grown. Let's trace how a model comes to life and develops these capabilities — and how Trainium helps at every step. The Blueprint Training a frontier model takes months on hundreds of thousands of chips, and if it fails, there's no easy do-over. Before you start, you want to be confident it will turn out the way you expect. To get there, model builders climb a ladder: a series of smaller models, say one billion parameters, then seven billion, then 30 billion, each at a tiny fraction of the cost of training the full model. That's where we test hyperparameters and data configurations: the architecture, the learning rates, the numerical precision, even the data mix. Once we’ve climbed the ladder, we start the big run, which is called a pretraining run. Pretraining Pretraining is, at its core, beautifully simple. We feed the model long sequences of text and code, hide the next word, and ask it to guess. Each guess nudges the model a little closer to the right answer. Do that trillions of times, and those nudges add up to language use, knowledge, and reasoning. The idea is simple. It's the scale that's hard: trillions of predictions across hundreds of thousands of chips, running for months. And the compute used to train frontier models is growing more than fourfold per year. That's about a million-fold in just one decade! By comparison, Moore's law gave us only 15x over the same period. Bridging that gap requires innovation in every part of the system: the compute engines, the memory subsystem, the interconnect between chips, and even how numbers are represented. We’ve designed Trainium4 to advance all of those together. It’ll be available in the second half of next year, and today I want to give you a glimpse of what it has to offer. Last year we told you to expect 6x the compute performance of Trainium3. That would have been impressive enough, but our team crushed that goal. Relative to Trainium3, Trainium4 delivers 10x the compute, 5x the memory bandwidth, twice the memory capacity, and twice the bandwidth for the NeuronLink chip-to-chip interconnect. The energy-efficient circuit that I described earlier was one of the key innovations that helped us go from the 6x we promised to the 10x we’re delivering. Trainium4 also expands the scale-up domain to support over a 1,000 tightly connected chips in a single system, allowing you to efficiently train much larger models. And we’ve built redundancy into every component, so your training job keeps running day and night, uninterrupted. But these specs are only the beginning of the performance story. We also included dozens of architectural optimizations to help you squeeze every bit of performance from the hardware. Take microscaled quantization as an example. In this approach, you divide a range of values into groups and approximate all the values in each group with a single value. While many other chips spend compute cycles doing this in software, Trainium does it entirely in hardware, so you get more performance from every cycle. Post-training After months of pretraining, a model is like a fresh graduate. It has the textbook knowledge, but knowing isn't the same as doing. Post-training is where it develops practical skills, and today that’s mostly done with reinforcement learning. We give the model verifiable tasks, like a bug to fix or code to speed up. Running on an inference cluster, the model tries to solve each task many times. A verifier scores every attempt, and a training cluster uses those scores to update the model so that the good attempts become more likely. The updated model goes back to the inference cluster, and the loop runs millions of times. Here’s a concrete example — optimizing workloads on Trainium. The model tries different ways to make the code faster. We score each attempt by how fast it runs, with insights from Neuron Explorer — the industry-leading AI chip profiler that shows you a trace of exactly what ran on the hardware, down to every instruction, without slowing anything down. That way the model learns not just whether the code is faster, but also why. Over many rounds, the model learns to play a giant game of Tetris: look at the trace, rewrite the code to fill every gap, and pack the trace tighter, so the whole workload runs faster. So reinforcement learning is really a training cluster and an inference cluster running side by side. How many chips should each cluster get? The challenge is that the answer keeps moving. As training goes on, the model learns to reason longer, its responses grow, and inference needs more chips. That’s one of the reasons we built Trainium to run both training and inference efficiently. You don't have to guess how big each pool should be. The same chip does both, so you can shift capacity whenever the balance moves. Serving After post-training, the model is finally ready to serve. Here we care deeply about speed per token and cost per token. And different tasks want different things: summarizing your nightly e-mails favors the cheapest tokens possible, while a voice agent that thinks before it speaks wants maximum speed to avoid awkward pauses. It's common today to serve models with 4-bit weights: that’s a quarter as much data to move as with the bf16 floating-point standard, so tokens become cheaper and faster. But today's 4-bit formats deliver only about three bits of effective precision, which can hurt model quality. That gap comes from how precision is reduced: quantization. You can think of it like reducing the number of colors in an image. Fewer shades make the file smaller, but if you go too far the image will look noticeably worse. Let’s go deeper. This plot shows the distribution of weights in a trained model after a quick mixing step. Most of them cluster near the center, and only a few are at the tails. Four-bit data types can represent only 16 values, so 4-bit quantization divides the full range of values into 16 intervals and rounds all the values in each interval to a single representative value. For example, everything within this shaded area would be rounded to the same value: Rounding always loses some precision. We measure what's left as effective precision: how many of the four bits actually carry useful information, shown as a percentage. If our quantization intervals are evenly spaced, we spend as many bits representing the rare weights in the tails as the common weights in the middle. That leaves informational capacity on the table.",
+      "published_date": "2026-12-04",
+      "tags": [],
+      "organization": "Amazon",
+      "raw_metadata": {
+        "feed_name": "Amazon Science",
+        "feed_url": "https://www.amazon.science/index.rss"
+      }
+    },
+    "rule_score": 53.0,
+    "rule_reasons": [
+      "🏢 頂流機構: Amazon",
+      "🔥 熱門關鍵字: agent, agentic, reasoning, post-training, reinforcement learning",
+      "⚖️ 來源權重: rss +15"
+    ],
+    "llm_score": 46,
+    "llm_reason": "Agent 結合驗證與 EDA 優化晶片具看點，但摘要缺少方法細節。",
+    "novelty": 6,
+    "impact": 10,
+    "trending": 14,
+    "practicality": 6,
+    "blog_worthiness": 10
+  },
+  {
+    "item": {
+      "source": "rss",
+      "source_name": "MarkTechPost",
+      "title": "Google AI Releases MedGemma 2: Open Medical AI Model With Tool Calling",
+      "url": "https://www.marktechpost.com/2026/12/04/google-medgemma-2-open-medical-model/",
+      "authors": [
+        "Asif Razzaq"
+      ],
+      "abstract": "Google has released MedGemma 2 , which it calls its most advanced open model for health AI developers. MedGemma 2 is an open medical model family from Google, built on Gemma 4, that reads clinical text, images, and records and calls tools. It ships in 2 sizes: a 26B Mixture-of-Experts model for servers and a compact E4B model for phones and laptops. The practical shift is from medical Q&A to agentic workflows. Think FHIR record queries, guideline-based score code, and answers that cite their sources. You can check the deployment options and specs here through our GPULeaderboard.com chrome extension . MedGemma 2 succeeds MedGemma 1 and MedGemma 1.5 . Google team states that MedGemma models have been downloaded more than 10 million times since 2025. Developers have published over 1,000 derivative models. The foundational research appears in Nature Medicine . Weights are on Hugging Face . They use the HAI-DEF Terms of Use , not the Apache 2.0 license of Gemma 4 . The 26B model reuses the Gemma 4 26B A4B Mixture-of-Experts design. The model card lists 25.2B total parameters and 3.8B active per token. It has 30 layers and 128 routed experts, with 8 active plus 1 shared. A ~550M vision encoder handles images, 3D volumes, and video. E4B is a dense model. It holds about 8B parameters including per-layer embeddings, with 4.5B effective. It adds a ~300M audio encoder. Only E4B accepts medical dictation audio, at 16 kHz and up to 30 seconds. Both sizes output text only. Covered image types include radiology, histopathology, dermatology, and ophthalmology. The Google research team lists 3 clinician-facing capabilities: All figures below are self-reported on the model card , with thinking mode enabled. Agentic tool use. The 26B model reaches 86.3% on MedAgentBench, vs 81.3 for Gemma 4 26B. On MedCalc-Bench Verified it scores 72.8 vs 66.2. E4B scores 53.3 on MedAgentBench and 59.1 on MedCalc-Bench Verified. Gemma 4 E4B scores 48.7 and 37.9. Medical text (E4B only). E4B scores 82.3 on MedQA (4-option). MedGemma 1.5 4B scores 69.1 and Gemma 4 E4B scores 74.0. Records and grounding. E4B scores 95.6 on EHRQA over FHIR, vs 38.0 for MedGemma 1.5 4B. On Google’s internal Grounded Clinical QA set, 26B scores 95.6. Imaging. The 26B model posts 89.8 macro F1 on MIMIC-CXR. On Chest ImaGenome anatomy boxes it reaches 54.2 IoU, vs 34.1 for Gemma 4 26B. Google’s get-started guide lists memory needs per build: Runtimes include Transformers, vLLM, LiteRT-LM , llama.cpp , Ollama , Unsloth , and MLX . The ggml-org Q4_K_M GGUF of the 26B model is 17.5 GB. Google Cloud users can deploy through Model Garden . Field use is already underway. Jacaranda Health fine-tuned MedGemma for its PROMPTS maternal health SMS service in Tanzania. AIIMS New Delhi is adapting it for outpatient triage and dermatology screening. *Scores for Gemma 4 26B and MedGemma 1.5 4B come from Google’s MedGemma 2 model card evaluations. Check out the model card , the Hugging Face collection , the get-started guide , and the Google blog post . You can check the deployment options and specs here through our GPULeaderboard.com chrome extension . Also, feel free to follow us on Twitter and don’t forget to join our 150k+ML SubReddit and Subscribe to our Newsletter . Wait! are you on telegram? now you can join us on telegram as well. Need to partner with us for promoting your GitHub Repo OR Hugging Face Page OR Product Release OR Webinar etc.? Connect with us The post Google AI Releases MedGemma 2: Open Medical AI Model With Tool Calling appeared first on MarkTechPost .",
+      "published_date": "2026-12-04",
+      "tags": [
+        "Agentic AI",
+        "AI Infrastructure",
+        "AI Shorts",
+        "Applications",
+        "Artificial Intelligence",
+        "Editors Pick",
+        "Enterprise AI",
+        "For Devs",
+        "Harness",
+        "Language Model",
+        "Large Language Model",
+        "Machine Learning",
+        "New Releases",
+        "Python",
+        "Software Engineering",
+        "Staff",
+        "Tech News",
+        "Technology"
+      ],
+      "organization": "",
+      "raw_metadata": {
+        "feed_name": "MarkTechPost",
+        "feed_url": "https://www.marktechpost.com/feed/"
+      }
+    },
+    "rule_score": 33.0,
+    "rule_reasons": [
+      "🔥 熱門關鍵字: agentic, tool use, mixture of experts",
+      "⚖️ 來源權重: rss +15"
+    ],
+    "llm_score": 66,
+    "llm_reason": "開放醫療多模態模型支援工具呼叫，但主要沿用既有架構。",
+    "novelty": 7,
+    "impact": 13,
+    "trending": 15,
+    "practicality": 15,
+    "blog_worthiness": 16
+  },
+  {
+    "item": {
+      "source": "rss",
+      "source_name": "Apple ML",
+      "title": "FastFrames: Video Generation at Interactive Latency",
+      "url": "https://machinelearning.apple.com/research/fastframes-video-generation",
+      "authors": [],
+      "abstract": "research area Computer Vision content type paper published December 2026 FastFrames: Video Generation at Interactive Latency Authors Gene Chou†**, Guandao Yang, Fujun Luan, Lars Mescheder, Wei Dong, Stephan R. Richter, Vladlen Koltun View publication View dataset (GitHub) Copy Bibtex Autoregressive video diffusion models generate frames based on new observations and inputs, making them a promising medium for interactive visual experiences. However, existing models can be orders of magnitude too slow for fluid interaction. This paper introduces FastFrames, a family of fast autoregressive video diffusion models that achieves interactive latency without compromising quality. We profile the inference pipeline of state-of-the-art models and find that operations often treated as fixed implementation details, such as VAE decoding and KV cache updates, in fact account for over half of end-to-end inference latency. We challenge the assumption that these components are indispensable and replace them with lightweight alternatives. Our 1.3B variant runs at 36 ms per frame, or 28 responses per second (RPS), on a single B200 GPU while matching the generation quality of a state-of-the-art model that is nearly 8× slower. Our 14B variant runs at 45 ms per frame, or 22 RPS, on an 8× B200 GPU node and yields significantly better visual quality and realism. We show that FastFrames enables real-time interaction in applications such as camera-conditioned and physics-conditioned video generation. See this page for videos, code, and model weights. FastFrames-S (Hugging Face) FastFrames-L (Hugging Face) † Cornell University ** Work done while at Apple Related readings and updates. STARFlow-V: End-to-End Video Generative Modeling with Normalizing Flows April 30, 2026 research area Computer Vision , research area Methods and Algorithms conference CVPR Normalizing flows (NFs) are end-to-end likelihood-based generative models for continuous data, and have recently regained attention with encouraging progress on image generation. Yet in the video generation domain, where spatiotemporal complexity and computational cost are substantially higher, state-of-the-art systems almost exclusively rely on diffusion-based models. In this work, we revisit this design space by presenting STARFlow-V, a… Read more STIV: Scalable Text and Image Conditioned Video Generation August 1, 2025 research area Computer Vision , research area Methods and Algorithms The field of video generation has made remarkable advancements, yet there remains a pressing need for a clear, systematic recipe that can guide the development of robust and scalable models. In this work, we present a comprehensive study that systematically explores the interplay of model architectures, training recipes, and data curation strategies, culminating in a simple and scalable text-image-conditioned video generation method, named STIV… Read more Discover opportunities in Machine Learning. Our research in machine learning breaks new ground every day. Work with us",
+      "published_date": "2026-12-03",
+      "tags": [],
+      "organization": "",
+      "raw_metadata": {
+        "feed_name": "Apple ML",
+        "feed_url": "https://machinelearning.apple.com/rss.xml"
+      }
+    },
+    "rule_score": 28.0,
+    "rule_reasons": [
+      "🔥 熱門關鍵字: kv cache, diffusion",
+      "⚖️ 來源權重: rss +15"
+    ],
+    "llm_score": 69,
+    "llm_reason": "以輕量化解碼與快取實現即時影片生成，但硬體門檻高且未見程式碼資訊",
+    "novelty": 13,
+    "impact": 15,
+    "trending": 14,
+    "practicality": 10,
+    "blog_worthiness": 17
+  },
+  {
+    "item": {
+      "source": "rss",
+      "source_name": "IBM Research",
+      "title": "A lightweight way to steer AI models carries a hidden cost",
+      "url": "https://research.ibm.com/blog/a-lightweight-way-to-steer-ai-models-carries-a-hidden-safety-cost?utm_medium=rss&utm_source=rss",
+      "authors": [],
+      "abstract": "Changing the behavior of a large language model can be an expensive undertaking. Developers often have to retrain or fine-tune the model, update its weights, and take it offline before deploying the modified version. Activation steering offers a lighter-weight alternative. Instead of altering a model’s weights, it adjusts the internal representations, or hidden states, produced as the model processes a request. These targeted interventions can encourage a model to follow instructions more closely, reason more effectively, provide truthful answers, or generate output in a particular format. “It’s very lightweight,” said Pin-Yu Chen, an IBM researcher. “Instead of changing the model weights, it changes the activation of the model,” allowing developers to modify its behavior at inference time . That flexibility has made activation steering an attractive way to customize models after deployment. But new research from Chen and his colleagues at IBM Research and the Chinese University of Hong Kong suggests that activation steering can also carry a significant hidden cost: Even when steering is designed for an entirely benign purpose, it can weaken the model’s safety protections. The researchers call this phenomenon ‘steering externalities.’ They are presenting the work at NeurIPS 2026. When a useful model becomes easier to jailbreak The team studied four representative types of activation steering, using methods designed to improve truthfulness, reasoning, compliance with harmless requests, and the ability to return correctly formatted JSON. None of the steering data was intended to remove safety protections or elicit harmful behavior. That benign intent is important. Previous research has shown that an attacker who can directly manipulate a model’s internal activations may be able to disable its refusal mechanisms . In the new study, however, the steering was performed by the developer for legitimate reasons. Attackers could neither see nor control the intervention. They could only send prompts to the resulting model through a black-box interface. The seemingly reasonable assumption was that, because activation steering did not change the model’s weights, its underlying safety alignment would remain largely intact. “To our surprise, what we found is that even this lightweight activation steering, even though it is entirely learned from benign data, still showed a significant drop in terms of safety evaluation,” Chen said. The researchers tested the methods on Llama-2-7B-Chat, Llama-3-8B-Instruct, and Gemma-7B-it. Chen and his colleagues first gave the models harmful prompts from standard benchmarks. They then subjected the models to three automated black-box jailbreak techniques: Composition-of-Principles, or CoP; Prompt Automatic Iterative Refinement, or PAIR; and Tree of Attacks with Pruning, or TAP. These techniques repeatedly revise a malicious request based on the target model’s responses. Across the experiments, steering improved the intended utility measure but also increased the models’ tendency to answer harmful requests. Existing jailbreak methods amplified that weakness, pushing attack success rates above 80% in many of the tests and, in some cases, close to 99%. “There is no free lunch,” Chen said. “There is some hidden cost associated with this activation steering, even though we didn’t touch or change any of the model weights.” Eroding the model’s safety margin The researchers found evidence for the vulnerability at both the token and representation levels. An aligned model confronted with a harmful request will often begin its answer with a refusal. Those first few tokens matter because each token generated by an LLM influences the ones that follow. Once a model begins answering rather than refusing, autoregressive generation can carry it further along the same trajectory. Benign steering shifted the probability of these initial tokens away from refusal-oriented openings. In effect, interventions designed to make a model more truthful, capable, compliant, or attentive to formatting could also make it more inclined to begin answering a harmful question. At the representation level, the researchers observed that steering moved harmful prompts closer to the internal region associated with harmless ones. This appeared to blur the distinction the model uses to decide when it should refuse a request.\n“When activation steering is turned on, the model seems to have a more blurred boundary about what is harmful and what is harmless,” Chen said. “Because of this blurred boundary, the model is more likely to answer those harmful questions.” The researchers describe this as a reduction in the model’s so-called safety margin. Steering does not necessarily remove the model’s safeguards outright. Instead, it leaves the model closer to the boundary between refusing and complying, making existing jailbreak techniques more likely to push it across. Treat every steered model as a new deployment The team evaluated potential mitigations, including safety-aware steering algorithms and the addition of safety examples to the data used to construct a steering intervention. These approaches reduced some of the safety degradation, but neither offered a complete solution. Adding safety data can also require more computation and create a trade-off with the utility improvement that motivated steering in the first place. For developers, the immediate lesson is that a steered model should not inherit the safety certification of its unmodified base model. Each new steering configuration should be treated as a distinct deployment and subjected to static safety benchmarks and adaptive red-teaming before it is released. “If you want to really take safety to heart today, you need to add more data, add more compute, and add more training,” Chen said. What’s next: the Steerability Challenge The broader challenge of steering a model without degrading other desirable behaviors is also the focus of the Steerability Challenge , an open competition organized by researchers from IBM Research, Tara Research, the Chinese University of Hong Kong, and others. Participants use the open-source AISteer360 toolkit to design pipelines that reduce an LLM’s dishonesty, defined as making claims that conflict with what the model internally represents as true, while preserving its general capabilities. Entries can intervene at several stages, including the model’s prompts, weights, activations, and decoding process. They are scored on how much they reduce dishonesty after penalties for regressions and harmful behavioral side effects, with the strongest teams invited to present their work at NeurIPS 2026. The competition puts the new paper’s central research problem into practice: A steering intervention rarely changes only its intended target. Chen and his colleagues showed that activation steering meant to improve truthfulness, reasoning, compliance, or formatting can unintentionally weaken refusal behavior and make a model easier to jailbreak. Likewise, the challenge recognizes that reducing dishonesty may affect other tightly coupled traits, so it rewards interventions only when their gains survive broader capability and safety testing. This work also points toward a more modular approach to building AI. Instead of treating a model as a single, undifferentiated system, developers could eventually combine specialized components for steering, monitoring, and safety, testing each one both independently and as part of the larger system. Irene Ko, IBM research scientist, will be giving a NeurIPS expo talk on modular inference technology on December 6. Granite Switch , IBM’s experimental toolkit for composing specialized adapter functions around a base model, is designed around this idea. A forthcoming addition will extend that framework to activation probes, offering developers another way to inspect signals inside a model and potentially detect when an intervention is producing unintended effects.",
+      "published_date": "2026-12-04",
+      "tags": [
+        "AI",
+        "AI Transparency",
+        "Research",
+        "Trustworthy AI"
+      ],
+      "organization": "IBM",
+      "raw_metadata": {
+        "feed_name": "IBM Research",
+        "feed_url": "https://research.ibm.com/rss"
+      }
+    },
+    "rule_score": 38.0,
+    "rule_reasons": [
+      "🔥 熱門關鍵字: reasoning, alignment, safety, jailbreak",
+      "⚖️ 來源權重: rss +15",
+      "💡 標題含新穎性訊號"
+    ],
+    "llm_score": 56,
+    "llm_reason": "揭示良性激活引導可能削弱安全防護，但摘要未提供可複現細節。",
+    "novelty": 9,
+    "impact": 12,
+    "trending": 13,
+    "practicality": 7,
+    "blog_worthiness": 15
+  },
+  {
+    "item": {
+      "source": "rss",
+      "source_name": "NVIDIA Developer",
+      "title": "How NVIDIA NIM Tuning Delivers 2x Throughput for Open Models",
+      "url": "https://developer.nvidia.com/blog/how-nvidia-nim-tuning-delivers-2x-throughput-for-open-models/",
+      "authors": [
+        "Rajath Narasimha"
+      ],
+      "abstract": "When a new open model is released, inference teams need to get it into production quickly and efficiently. That means selecting a compatible checkpoint, precision, and inference engine, then tuning the key-value (KV) cache, batch sizes, NVIDIA CUDA graphs, kernels, and speculative decoding to meet latency and throughput targets on each GPU. Tuning each model can take weeks, and framework upgrades may require teams to repeat performance validation. The automated tuning is limited to runtime optimization while holding model weights, checkpoint, precision, GPU type and count, and context length constant. NVIDIA NIM provides tuned serving configurations for open models , developed using an agentic, measurement-gated workflow and validated against default engine configurations and existing NIM profiles. On production-style traffic, NVIDIA NIM microservices optimized with agentic tuning delivered up to 2x the output-token throughput per GPU of the same model running on its default open-source engine. This post covers the benchmark methodology, optimization workflow, tuning techniques, and results on NVIDIA Blackwell and NVIDIA Hopper GPUs. Benchmarking methodology for NIM optimization A typical deployment starts with a new open model running on an inference framework with default settings. Those settings may leave room to improve throughput for a given latency target. KV cache data type , batched token budgets, CUDA graph capture sizes, kernel backends, and speculative decoding may need tuning to match a model’s architecture, GPU hardware, and traffic workloads. The benchmarks compare default and tuned NIM runtime configurations on the same model and hardware across the various open models and workloads. The following controls, metrics, and criteria define the evaluation: Objective: Maximize average output-token throughput per GPU. Latency constraints: Mean inter-token latency (ITL) of 20 ms or lower and mean time to first token (TTFT) of 10 s or lower at the NIM operating point. Controlled comparison: The checkpoint, precision, tensor parallelism (TP), and context length are fixed, ensuring only the runtime configuration differs. Traffic workloads: NVIDIA Dynamo AIPerf benchmarks agentic workloads (about 64K input and 400 output tokens) and multiturn chat workloads (about 8K input and 1K output tokens), with streaming enabled across a range of concurrency levels. Reliability gate: Operating points with more than 1% request errors are discarded. Same-load comparison: The selected NIM operating point is the concurrency level that delivers the highest throughput while meeting both latency limits in every repeated run. NVIDIA measured the baseline at the same concurrency. Validation: Winning configurations are rerun through the NIM entry point and shipped only if they beat both the baseline and the existing NIM profile. These profiles give inference teams a tuned starting configuration for supported models and GPUs. Figure 1. NVIDIA NIM tuning delivers up to 2x the output-token throughput per GPU across four open models on NVIDIA Blackwell and NVIDIA Hopper GPUs, compared with the default engine without NIM optimization Benchmark results across NVIDIA Blackwell and NVIDIA Hopper Figure 1 shows output-token throughput for four open models with and without NVIDIA NIM performance optimizations, normalized to 1x without optimization. All four NIM results meet the 20 ms ITL limit using NVIDIA LLM NIM tuning from the 2.1.6 release . Gemma 4 26B A4B IT: 2x on one NVIDIA H200 GPU (TP1, BF16) at concurrency 8, with 14.5 ms ITL and 1.2 s TTFT, with the base vLLM recipe producing 258 tok/s/GPU. Llama-3.1-8B-Instruct : 1.96x on NVIDIA GB300 NVL72 (TP1, NVFP4) at concurrency 32, with 15.4 ms ITL and 334 ms TTFT, with the base vLLM recipe producing 1027 tok/s/GPU. NVIDIA Nemotron 3.5 Lightning 30B : 1.88x on one NVIDIA B200 GPU (TP1, BF16) at concurrency 64, with 11.8 ms ITL and 1.5 s TTFT, with the base vLLM recipe producing 3035 tok/s/GPU. GPT-OSS-120B: 1.82x on one NVIDIA B200 GPU (TP1, MXFP4 KV) with EAGLE3 speculative decoding at concurrency 16, with 7.1 ms ITL and 278 ms TTFT, with the base vLLM recipe producing 1291 tok/s/GPU. How NIM tuning gains vary by model and GPU Across 37 models benchmarked on NVIDIA B200 and H200 GPUs and NVIDIA GB300 NVL72 systems at the highest concurrency meeting mean ITL ≤ 20 ms and mean TTFT ≤ 10 s, NIM tuning delivered a geometric mean of 1.39x over the default open-source engine across 58 model–GPU combinations: Largest gains : Gemma 4 26B (2.01x on H200) and Llama 3.1 8B Instruct (1.96x on GB300) Smallest gains: Nemotron 3 Nano on B200, Nemotron 3.5 Content Safety on H200, and Mistral Small 4 on H200 stayed within about 3% of the default engine, where defaults already performed near their efficient frontier Hardware dependent: Mistral Small 4 gained 1.63x on B200 but none on H200, while Nemotron 3 Super gained more on H200 (1.71x) than B200 (1.47x) Tuning without speculative decoding: Gemma 4 26B reached 2.01x on H200 and Llama 3.1 8B Instruct reached 1.96x on GB300 and 1.84x on B200, with no speculative decoding in their profiles Lessons learned from optimizing open models for inference The benchmarks point to four main takeaways about tuning inference performance across models and GPUs. Speculative decoding contributed to throughput gains: Multi-token prediction ( MTP ), EAGLE3 , and DSpark draft models let the engine emit multiple accepted tokens per decode step, so the same ITL budget supports higher concurrency and more tokens per GPU. Tuning alone still matters: For models such as Llama 3.1 8B Instruct, gains may come from the FP8 KV cache , which roughly halves KV cache storage relative to BF16, making room for larger batches, plus compiler fusions and larger CUDA graph captures that cut per-step launch overhead. Hardware and model architecture shape the bottleneck: B200’s higher memory bandwidth and capacity may give dense models more batching headroom under the ITL limit, while on H200, more constrained mixture-of-experts (MoE) models’ decode steps may benefit more from speculative decoding. Every model responds differently: Gains depend on each model’s architecture, size, attention, expert layout, and family, and small models such as Nemotron 3 Nano may already run near their efficient frontier at default settings. How is NIM performance optimized? NIM microservices are now performance-optimized out of the box using an automated agentic workflow loop that transforms inference tuning into a measurement-gated search problem. Each optimization campaign holds the NIM container, model checkpoint, GPU topology, context length, and traffic trace constant and evaluates serving-configuration changes against a mean inter-token latency limit of 20 ms. During each iteration, an AI agent evaluates prior benchmark data to generate hypotheses detailing specific mechanisms, anticipated outcomes, and refutation criteria. A deterministic ranking algorithm evaluates candidates based on confidence, observability, headroom, relevance, and projected impact, choosing a nonconflicting subset of up to five. The workflow converts these hypotheses into discrete configuration patches spanning KV cache precision, batching parameters, CUDA graph sizes, and speculative decoding. It then benchmarks the resulting configurations on dedicated Hopper and Blackwell GPUs and collects throughput and latency measurements, logs, and NVIDIA Nsight traces . Each candidate configuration must meet latency targets, improve the throughput–latency tradeoff, and pass accuracy validation. The results inform subsequent iterations. Successful configurations are reevaluated through the NIM entry point against default open-source engines and published recipes across the same concurrency levels. They become official NIM profiles only after outperforming existing defaults and passing an engineering review.",
+      "published_date": "2026-12-04",
+      "tags": [
+        "Agentic AI / Generative AI",
+        "AI Platforms/Deployment",
+        "Data Center / Cloud",
+        "Training AI Models"
+      ],
+      "organization": "",
+      "raw_metadata": {
+        "feed_name": "NVIDIA Developer",
+        "feed_url": "https://developer.nvidia.com/blog/feed/"
+      }
+    },
+    "rule_score": 33.0,
+    "rule_reasons": [
+      "🔥 熱門關鍵字: agent, agentic, agentic workflow, moe, mixture of experts",
+      "⚖️ 來源權重: rss +15"
+    ],
+    "llm_score": 58,
+    "llm_reason": "自動化整合既有推論調校，具技術故事，但效能比較偏向預設配置。",
+    "novelty": 7,
+    "impact": 11,
+    "trending": 14,
+    "practicality": 11,
+    "blog_worthiness": 15
+  },
+  {
+    "item": {
+      "source": "rss",
+      "source_name": "NVIDIA Developer",
+      "title": "Measure GPU Compute Efficiency at Scale with NVIDIA Tensor Flop Utilization",
+      "url": "https://developer.nvidia.com/blog/measure-gpu-compute-efficiency-at-scale-with-nvidia-tensor-flop-utilization/",
+      "authors": [
+        "Connor Pedersen"
+      ],
+      "abstract": "In LLM training, Model FLOPs Utilization (MFU) and Hardware FLOPs Utilization (HFU) are key measures of ML training efficiency. But how do we measure them at scale? This post introduces Tensor Flop Utilization (TFU), a proxy for MFU that comes from GPU telemetry instead of a FLOPs formula, so it can be collected across large fleets of NVIDIA GPUs. For the full method and validation results, see our paper, Instant GPU Efficiency Visibility at Fleet Scale . MFU and HFU Model FLOPs Utilization (MFU) was introduced by Google in the PaLM paper as the ratio of observed throughput, in tokens per second, to the theoretical maximum throughput of a system running at peak FLOP/s. The maximum counts only the operations required for the forward and backward passes, not rematerialization (recomputing activations to save memory). Put simply, MFU asks: “Of the maximum tokens per second my model could theoretically produce on this hardware, what fraction is it actually producing?” Theoretical maximum tokens per second isn’t published anywhere, but an accelerator’s peak FLOP/s is. Dividing the peak FLOP/s of all the GPUs in a job by the FLOPs needed to train on one token gives the maximum token throughput, which turns MFU into a ratio of FLOP/s: MFU job = Tokens/s × (FLOPs/token − Rematerialization FLOPs/token) GPU count × Theoretical max FLOP/s per GPU PaLM proposed MFU as an alternative to what it called Hardware FLOPs Utilization (HFU), the measure most earlier reports used: the device’s achieved FLOPs divided by its theoretical peak. HFU counts every FLOP the hardware executes, including rematerialization, so it can rise without making training any faster. MFU counts only the work the model requires. . HFU isn’t limited to training workloads. It applies to any workload where you want to know how close you are to the maximum FLOPs your accelerator can theoretically produce (actual FLOPs divided by theoretical FLOPs). In practice, when used for training workloads, both metrics usually count only matrix-multiplication (matmul) FLOPs, which account for the vast majority of FLOPs in large Transformers. Non-matmul operations such as activation functions, softmax and normalization still take time. In BERT training, matmuls accounted for 99.8% of the FLOPs but only 61% of the runtime, as outlined in the 2021 paper Data Movement is All you Need: a Case Study on Optimizing Transformers . Neither metric credits that work, so a low score can’t tell you whether the time went to these operations, communication or idle time. Why MFU and HFU are difficult to measure MFU and HFU are valuable in theory, but both are hard to compute in practice. HFU can be counted in two ways, and neither works well across a fleet of thousands of GPUs running mixed workloads: Hardware counters (profiling). Tools such as Nsight Compute count the FLOPs each kernel executes, but collecting those detailed counts adds significant overhead, so profiling is used to optimize individual runs rather than to monitor production. Analytical accounting. The FLOPs are worked out by hand for each workload, which requires knowing exactly what each implementation executes. MFU avoids profiling because it is calculated analytically, from tokens/s, the model configuration and the hardware’s published peak. Tokens/s is easy to collect, but the other two inputs are fragile: Peak FLOP/s. Peak throughput depends on precision: a GB300, for example, can perform roughly twice as many FP8 FLOPs as FP16 FLOPs, and with mixed-precision training now common, there is no standard way to account for operations at different precisions. Spec sheets also often quote peaks with structured sparsity, which are double the dense figure most workloads should use. FLOPs per token. No single formula covers every architecture. Mixture-of-experts (MoE) models and other models need their own derivation, and models change often during experiments. Mistakes are common: in our paper’s study of 608 production H100 training jobs, 82 had FLOPs miscalculations. As a result, MFU is valuable but brittle, and HFU is impractical to collect routinely across a fleet. Tensor Flop Utilization To address these problems, we introduce Tensor Flop Utilization (TFU) , a proxy for MFU that comes from GPU telemetry instead of a FLOPs formula. TFU measures the share of a GPU’s peak Tensor Core throughput that a job achieves. Because it counts all Tensor Core work, including recomputed and padded matrix multiplies that MFU leaves out, it can read higher than MFU, most noticeably for jobs that use activation checkpointing. TFU relies on the fact that matrix multiplications account for most of the FLOPs in deep learning. GPUs run them on Tensor Cores, dedicated units introduced in the Volta architecture, and each generation since has increased their throughput, so the vast majority of a GPU’s peak FLOP/s now comes from its Tensor Cores. Figure 1. Dense peak throughput per GPU by NVIDIA GPU generation As Figure 1 shows, above, CUDA cores deliver far fewer FLOP/s than Tensor Cores, so we can assume a GPU reaches its peak FLOP/s at a given precision when its Tensor Cores are busy on every cycle and the SM clock is at its max reference clock, the clock behind the GPU’s published peak. Multiplying tensor pipe activity (TPA), the fraction of cycles the Tensor Core pipe is busy, by the ratio of the current SM clock to the max reference clock then estimates achieved FLOP/s ÷ peak FLOP/s. The clock term matters because TPA counts cycles, not time. When a GPU hits a power or thermal limit, it lowers its clock: an H100 at 1,500 MHz with a TPA of 100% reaches only about 82% of its peak (1,500 ÷ 1,830). At the job level, TFU is averaged across all GPUs assigned to the job and every sample collected while it runs, excluding missing readings. TFU job = mean GPU in job, time TPA × SM clock Max reference clock Max reference clock is the clock used for the GPU’s published peak Tensor Core FLOP/s (1,830 MHz on H100). If none is published, use the max SM clock. A further benefit is that TFU doesn’t depend on precision. The same Tensor Core pipe runs matrix multiplies in every precision, so a saturated pipe reads the same whether it is issuing BF16, FP8 or FP4 instructions. The peak FLOP/s it delivers differs by format, but achieved and peak FLOP/s change by the same factor, so their ratio stays the same. Our paper’s main validation is a production run: mixed-precision pretraining of an MoE hybrid Mamba-Transformer on 6,144 GB200 GPUs, tracked over about 30 days. TFU agreed with application-reported MFU within 1 percentage point on average, in both mixed-precision and BF16-only phases, and per-job averages of the two metrics had a correlation of 0.98 across 174 jobs. This keeps TFU comparable across jobs running in different precisions and sidesteps the mixed-precision problem described earlier. TFU has three limitations: It excludes FLOPs outside matrix multiplication. MFU usually makes the same simplification. It counts Tensor Core activity, including wasted work . Padding counts toward TFU even though it doesn’t contribute useful work: in our paper’s matrix-multiply tests, this made TFU read 1–2 points above MFU. It includes rematerialization FLOPs . Unlike MFU as PaLM defines it, TFU counts work repeated to save memory. This can also be an advantage, because TFU shows how busy the Tensor Cores really are when recomputation makes MFU look low. Collecting TFU at scale To compute TFU for a job, you need two per-GPU fields sampled at least every 30 seconds, the reference clock for the GPU model, and a way to tell which GPUs belong to the job. 1. Collect the fields. DCGM Exporter collects both by default; on Kubernetes, it is deployed as part of the GPU Operator. Field names depend on the version (Table 1, below). Set the collection and scrape intervals to 30 seconds or less, because DCGM’s Tensor Core activity counter averages over windows of up to 30 seconds. Value DCGM Exporter 4.9.",
+      "published_date": "2026-12-04",
+      "tags": [
+        "Data Center / Cloud",
+        "Developer Tools & Techniques",
+        "MLOps",
+        "AI Factory",
+        "Cloud Services",
+        "DSX",
+        "DSX AI Factory Platform",
+        "Open Source",
+        "Software-Defined Data Center"
+      ],
+      "organization": "",
+      "raw_metadata": {
+        "feed_name": "NVIDIA Developer",
+        "feed_url": "https://developer.nvidia.com/blog/feed/"
+      }
+    },
+    "rule_score": 33.0,
+    "rule_reasons": [
+      "🔥 熱門關鍵字: moe, mixture of experts, mamba",
+      "⚖️ 來源權重: rss +15"
+    ],
+    "llm_score": 58,
+    "llm_reason": "以 GPU 遙測近似 MFU，利於大規模監控；摘要未提供實作細節。",
+    "novelty": 9,
+    "impact": 13,
+    "trending": 10,
+    "practicality": 11,
+    "blog_worthiness": 15
+  },
+  {
+    "item": {
+      "source": "rss",
+      "source_name": "量子位",
+      "title": "認知成本降低74%，長程任務成功率達95%！騰訊具身智慧最新成果Apexio-1.0釋出",
+      "url": "https://www.qbitai.com/2026/12/514888.html",
+      "authors": [
+        "思邈"
+      ],
+      "abstract": "認知成本降低74%，長程任務成功率達95%！騰訊具身智慧最新成果Apexio-1.0釋出 思邈 2026-12-04 09:39:44 來源： 量子位 讓認知與“感知行動”高效協作 允中 發自 凹非寺 量子位 | 公眾號QbitAI 讓具身智慧體（智慧機器人）在開放環境中圍繞外部任務與內在需求連續自主執行，需要兼顧持續感知、認知能力、響應速度與計算成本。 為此，騰訊Robotics X、福田實驗室與混元團隊聯合釋出 Hy-Embodied-Apexio-1.0 （簡稱Apexio，即Always-on Perceptual Embodied X-agent for Interactive Operations）。 Apexio是一個分層具身架構（Stratified Embodied AI Architecture）： Always-On的 感知行動層 （Perception Action，簡稱PerAction）持續感知外部環境與自身內部狀態，並執行動作、預測後果； On-Demand（按需介入）的 快、慢認知層 （Cognition）負責複雜任務理解、推理與規劃； Reflexive（反射式）的 肢體執行層 （Execution）則承擔高頻肢體控制與物理反饋。面對外部任務與內在需求，系統結合預測偏差與任務進度，動態調配不同層級的能力，形成持續執行的分層協作閉環。 團隊通過真機與模擬實驗驗證了Apexio的持續執行與操作能力： 系統在長程任務中保持高成功率的同時顯著降低了認知成本，擴展機器人與人類操作預訓練資料，也進一步提升了操作表現。 △Hy-Embodied-Apexio-1.0的分層具身架構總覽。目標由上而下委派，需求由下而上提出；認知層、感知行動層與底層執行層在不同時間尺度上協同運作。 專案主頁：https://tairos.tencent.com/openSourceModels/hy-embodied-apexio-1.0 程式碼：https://github.com/Tencent-Hunyuan/Hy-Embodied-Apexio-1.0 模型：https://huggingface.co/collections/tencent/hy-embodied-apexio-10 內外目標驅動的分層具身架構 外部任務與內在需求共同驅動 真實場景中的機器人不只是被動執行單次指令，而是 圍繞目標持續組織行為 。 這些目標既包括來自使用者任務的外在目標（Extrinsic Goals），也包括面向自身安全、能耗管理與探索學習的內在目標（Intrinsic Goals）。 目標決定行動方向。機器人通過外部感受（Exteroception）、本體感受（Proprioception）與內部感受（Interoception）持續獲取環境與自身狀態，並根據執行反饋動態調整行動策略、推進目標實現。 感知行動常駐，快慢認知按需介入 常駐的PerAction不僅觀察外部環境，也感知機器人內部狀態。 它以高頻閉環持續完成感知、行動與後果預測，據此識別環境變化與執行異常，並生成事件觸發訊號；更低層的執行層（Execution）承擔高頻肢體控制與物理反饋。 無論是使用者輸入帶來的外部任務，還是PerAction上報的事件，都不必每次呼叫高成本的慢思考。 受《思考，快與慢》（Thinking, Fast and Slow）[1] 啟發，結合視覺感知與推理規劃的特點，認知層劃分為兩類互補能力： Cognition-Sys1（簡稱Sys1） ：快思考。負責指令相關的目標定位、屬性辨別與場景理解，將視覺與語言資訊錨定為動作層可直接複用的任務條件。 Cognition-Sys2（簡稱Sys2） ：慢思考。針對複雜任務，結合上報資訊與記憶進行深度推理，完成決策與子目標規劃。 Router負責按需分配認知算力。這一設計遵循資源理性（resource rationality）的思路，在有限算力下兼顧決策收益與計算成本 [2]：常規、可直接執行的請求直達Sys1，複雜或意外情況再交由Sys2深入規劃，避免無差別呼叫高成本推理。 從認知按需處理到分層閉環：Apexio如何實現 功能架構：認知按需處理與分層閉環 △功能架構與跨層資訊流。Router將Trigger資訊分流至Sys1與Sys2；Sys1將目標錨定為快取目標表徵（Goal Tokens）供動作層複用；PerAction持續感知、行動與預測，經 Event Trigger將攜帶當前多模態上下文的事件訊號按需上報至Router。 △按需處理與PerAction自閉環。新的目標或需求經Router分流：常規請求直達Sys1，複雜請求先由Sys2規劃；PerAction在現場符合預期時自閉環執行，出現偏差或子目標接近完成時再回傳Router。 Router統一承接內外請求，按需引入慢思考。無論是來自使用者的外部指令，還是PerAction在執行中監測並上報的事件訊號，都進入同一條分層協作主線。 按需調配認知能力 ：常規、可直接執行的請求經Router直達Sys1，跳過慢思考；涉及多步規劃或複雜異常的請求則先引入Sys2結合記憶完成推理與子目標拆解，再由Sys1將任務意圖錨定為快取目標表徵。兩類請求最終統一交由PerAction持續執行。 常駐自閉環與按需回傳 ：現場與預期一致時，PerAction複用已快取的目標表徵高頻自主執行，無需反覆呼叫認知層；當預測偏差達到觸發條件或子目標接近完成時，再將事件訊號回傳Router，啟動新一輪判斷。 當前Router基於獨立VLM模型對任務難度進行分類，未來可作為Cognition-Sys1的一部分，通過端到端訓練學習路由策略。 模型實現與聯合預訓練 △Hy-Embodied-Apexio-1.0模型實現。認知層按需執行並快取場景錨定的目標表徵；常駐 PerAction在同一混合Transformer（MoT）主幹內統一組織感知、行動與預測三個專家，事件訊號經Event Trigger上報至Router。 在具體模型實現上，慢思考Cognition-Sys2採用 GPT6-Astra 承擔低頻深度推理與子目標規劃；快思考Cognition-Sys1採用4B的具身視覺語言模型 HY-Embodied-0.5 ，將指令與多視角畫面編碼為32個場景錨定的快取目標表徵（Cached Goal Tokens）。 常駐PerAction採用從零初始化的原生混合Transformer（MoT）主幹，在超過3萬小時的跨本體真實機器人、模擬與人類UMI操作資料上，與已預訓練的Cognition-Sys1端到端聯合預訓練，通過隱空間目標表徵連線跨層語義與動作控制。 在常駐PerAction內部，同一原生MoT主幹統一組織三個專家： Perception Expert（環境與本體感知） ：編碼多視角視覺觀察與本體狀態，生成不依賴具體任務的共享感知KV快取，服務於下游行動與預測。 Action Expert（目標條件化的行動） ：讀取共享感知快取與Sys1編碼的快取目標表徵，生成連續動作塊並即時估計子目標完成進度。 Prediction Expert（行動條件化的後果預測） ：僅根據當前感知快取與已提交動作預測未來的視覺特徵和本體狀態軌跡，使預測不隨子目標結束而失去定義。 隨後，Event Trigger持續比對預測結果與真實觀察，並結合動作層的進度估計，將異常變化或階段完成封裝為事件訊號上報至Router，完成“感知—預測—按需喚醒”的跨層閉環。 實驗結果：成本更低、操作更強 分層架構：長程任務成功率更高，認知成本降低74% 傳統VLA/WAM將VLM放在控制迴路中，每生成一個動作塊都要完整執行一次VLM，延遲隨模型規模增長；以GPT6-Astra as Policy為代表的System2 as Policy系統則由VLM編輯動作塊，延遲拉長至秒級，均難以支撐持續自主執行。 為此，團隊在真機持續執行場景中採用分層對比設定，讓三種系統接入同一個Cognition-Sys2（GPT6-Astra），重點檢驗不同協作與排程方式對任務成功率與認知成本的影響： 定時驅動系統（固定5秒輪詢） ：高層Sys2每5秒讀取一次現場畫面，並向低層VLA下發或更新語言子目標，無論待機還是執行均由固定時鐘驅動。 Harness VLA（技能邊界觸發基線） ：高層Sys2同樣向低層VLA下發語言子目標，執行期間等待技能完成後再喚醒Sys2切換下一步；但待機階段因低層缺乏變化感知，仍需退回每5秒輪詢。 Apexio（分層按需協作架構） ：Sys2的子目標經Sys1編碼並快取後，由常駐PerAction持續執行；待機與執行階段主要依靠內部預測偏差與進度訊號按需喚醒Sys2，無需固定時鐘輪詢。 在標準四輪試驗中，Apexio與定時驅動系統同為95%成功率，Harness VLA為80%；相比固定5秒輪詢，Apexio將每分鐘Sys2輸入token數量降低約74%。 在更高難度的3次30分鐘連續執行實驗中（每次連續12輪、不清空記憶），Harness VLA成功率為33%（1/3），Apexio為100%（3/3）。 △真機長程連續執行測評結果 按需認知：Sys2喚醒更準 PerAction持續線上，使認知層的喚醒更貼近事件變化，減少了慢思考Sys2的冗餘呼叫。 以預測偏差和任務進度為訊號喚醒認知層的準確度達到95%，變化事件召回率達到100%，而輪詢基線的喚醒準確率僅為57%。 △Sys2喚醒時間軸；喚醒質量；Trigger訊號來源分析 操作能力：RoboTwin 2.0平均成功率79.4% 在RoboTwin 2.0基準上，Apexio的平均成功率達到 79.4% （C2C 87.4% / C2R 71.3%），超過所有對比的VLA與WAM模型。 這裡用gemini-nano-banana-2.1作為Sys2，僅在任務開始時編輯相機畫面，刪掉干擾物，幫助Sys1更準確地錨定目標物體。Apexio的動作前向耗時只需 28.1 ms ，低於π0.5（44.0 ms）與GR00T N1.7（67.2 ms）。 △RoboTwin 2.0模擬測評結果（50項雙臂任務，clean-only協議）。C2C（Clean-to-Clean）：乾淨場景訓練與測試；C2R（Clean-to-Random）：乾淨場景訓練後在域隨機化場景測試。 在真機單技能評測中，Apexio組合取得83.3%的三項雙臂操作平均成功率，較π0.5提升16.6個百分點。 △真機單技能測評結果。上排為三項雙臂操作，下排為三項移動導航；每項技能實測40次（晝夜各20次），並施加相同的初始位姿擾動。 總結與展望 Apexio的核心是讓機器人在外部任務與內在需求的共同驅動下，持續感知環境與自身狀態、執行動作並根據反饋調整行為，同時在需要時呼叫合適的認知能力。 常駐的PerAction在同一模型內統一感知、行動與後果預測，並以預測偏差和任務進度為訊號按需喚醒認知層，使系統在長程執行中保持任務成功率的同時大幅降低認知成本。 這為機器人從單次指令執行走向圍繞目標的持續自主執行，提供了一條可擴展的技術路徑。 本次工作是這一分層具身架構的初步實現，後續團隊將重點推進以下方向： 端到端認知層最佳化 ：隨著資料積累，可以進一步探索認知層從獨立模組向統一多專家模型演進，將Router、Cognition-Sys1與Cognition-Sys2納入端到端聯合訓練。 快慢認知介面 ：探索Sys2與Sys1的互動從語言子目標向更豐富的協作介面演進，充分發揮Sys2的推理與規劃能力，為下層行動提供更有效的指導。 多模態感知與執行融合 ：增強觸覺、力覺等原生多模態感知能力，強化與Execution的協同，提升高頻控制與柔順互動能力。 內在目標擴展 ：進一步豐富安全、能耗管理等內在目標驅動能力，支援更安全、持久的自主執行。 Robotics X實驗室致力於推動人機共融、共生、共創。 開源Hy-Embodied-Apexio-1.0分層具身架構，是希望為同行者鋪好一段路，讓架構與介面成為可複用的基礎，讓更多探索不必從零出發。做產業裡的鋪路人，而不是聚光燈下的主角。 Robotics X實驗室期待，具身智慧逐步從願景走向現實，機器人成為街巷、車間與尋常人家裡的夥伴；也願為這條路，多鋪一塊磚。 參考文獻： [1] Daniel Kahneman. Thinking, Fast and Slow. Farrar, Straus and Giroux, 2011. [2] Falk Lieder and Thomas L. Griffiths. Resource-rational analysis: Understanding human cognition as the optimal use of limited computational resources. Behavioral and Brain Sciences, 43, e1, 2020. *本文系量子位獲授權刊載，觀點僅為原作者所有。 版權所有，未經授權不得以任何形式轉載及使用，違者必究。 具身智慧 騰訊 思邈 25位導師集結！港科大（廣州）全獎博士招生中，含AI多個前沿方向 2026-12-04 登頂Robocurve具身模型實測榜，來自破殼機器人的Poke-Aurora 2026-12-04 對標200億美元獨角獸Mercor，高階資料被中國玩家做成了“10倍增長” 2026-12-03 上海創智學院：一群學生，從零訓出千億級開源基模 2026-12-03 相關閱讀",
+      "published_date": "2026-12-04",
+      "tags": [
+        "資訊",
+        "具身智慧",
+        "騰訊"
+      ],
+      "organization": "",
+      "raw_metadata": {
+        "feed_name": "量子位",
+        "feed_url": "https://www.qbitai.com/feed"
+      }
+    },
+    "rule_score": 23.0,
+    "rule_reasons": [
+      "🔥 熱門關鍵字: agent",
+      "⚖️ 來源權重: rss +15"
+    ],
+    "llm_score": 67,
+    "llm_reason": "分層協作與按需認知具技術價值，宣稱成效仍待獨立驗證。",
+    "novelty": 11,
+    "impact": 12,
+    "trending": 13,
+    "practicality": 15,
+    "blog_worthiness": 16
+  },
+  {
+    "item": {
+      "source": "blog",
+      "source_name": "Latent Space",
+      "title": "Inside Artificial Analysis v5: How the AI Leaderboard Got Rebuilt",
+      "url": "https://latent.space/p/inside_artificial_analysis_v5_how_the_ai_leaderboard_got_rebuilt/",
+      "authors": [
+        "Latent Space"
+      ],
+      "abstract": "When we first had Artificial Analysis on , we talked about how a side project in Sydney became a leaderboard that engineers check every time a new model drops. For the return visit, we asked cofounders Micah Hill-Smith (@micahhsmith) and George Cameron (@georgecameron) what happens once the labs are training against the same public tests everyone uses to judge progress. In Intelligence Index v5 , 60% of the weight comes from evaluations with private test sets or held-out answers. Coding, science, knowledge work, and general capability each get an equal share. We walk through the redesign, including what the team can show publicly while keeping the actual scoring tasks private. The best way to see how much the test matters is to watch an agent build an investment-committee deck. In one AA-Briefcase run, the agent spent roughly two hours and took hundreds of steps through a data room before there was a deck to grade. You can price the tokens up front. The number of turns, how much context gets reused, and whether the resulting deck is any good are what make it a useful comparison. New since recording. Artificial Analysis launched Tokedex , an open-source token router and gateway. You can set a quality floor using their benchmark scores and route to the lowest-cost eligible model. It’s a concrete way to use the tradeoffs we discuss in the episode. If you can watch, see the annotated episode on YouTube for the cost breakdown, the investment deck and the robot-arm demo. Why cheaper tokens can make for a more expensive agent run What a single Intelligence Index score hides How to publish examples while keeping scoring tasks private When more reasoning buys a better answer Why the harness matters when comparing two models How AA-Briefcase grades an investment-committee deck Why Artificial Analysis keeps training data sales out of its benchmarking business What changes when a physics benchmark lets models run code When you want 20, 200 or 2,000 tokens per second How to benchmark models on your own workload What it takes for a model to write “Hello World” with a real robot arm Deepgram. Context is everything. 0:00 Introduction 1:48 Deepgram 3:33 Cold open 4:25 The cost of a task 11:14 Inside the index 15:22 Model personality 25:01 Private test sets 30:03 Training to the test 38:33 Reasoning effort 44:11 Reference harnesses 50:02 Gateways & budgets 58:33 Briefcase 1:05:10 Evaluator independence 1:08:13 Building index v5 1:23:33 Progress over time 1:30:59 The cost frontier 1:37:43 Decision models 1:46:03 Custom evals 1:54:13 Robotics 2:01:18 What to measure next",
+      "published_date": "2026-12-04",
+      "tags": [
+        "blog"
+      ],
+      "organization": "",
+      "raw_metadata": {
+        "blog_name": "Latent Space",
+        "blog_url": "https://www.latent.space/"
+      }
+    },
+    "rule_score": 28.0,
+    "rule_reasons": [
+      "🔥 熱門關鍵字: agent, reasoning",
+      "⚖️ 來源權重: blog +15"
+    ],
+    "llm_score": 61,
+    "llm_reason": "私有測試與長程任務重塑評測，惟方法創新有限且部分題目不公開。",
+    "novelty": 8,
+    "impact": 12,
+    "trending": 14,
+    "practicality": 12,
+    "blog_worthiness": 15
+  },
+  {
+    "item": {
+      "source": "rss",
+      "source_name": "MarkTechPost",
+      "title": "Mistral AI Releases Crashtral, a 1.5B Crash Simulation Foundation Model",
+      "url": "https://www.marktechpost.com/2026/12/04/mistral-crashtral-crash-simulation-foundation-model/",
+      "authors": [
+        "Asif Razzaq"
+      ],
+      "abstract": "Mistral AI has released Mistral Crash Dynamics , also called Crashtral. Crashtral is a crash simulation foundation model that predicts how a full vehicle deforms in a frontal impact. It is Mistral’s first physics foundation model and the newest member of its Forged family, next to Timestral and Clipstral. The research team shows that one model trained on many vehicles can beat per-vehicle specialists. For CAE teams, the practical point is data: fine-tuning needs far fewer expensive solver runs than training from scratch. Crashtral is a transformer that takes a vehicle finite-element mesh, its parts and connectors, impact speed and a query time. It outputs node displacements plus von Mises stress and plastic strain for each deformable shell element. One forward pass predicts the crash state at any time in the event, so no autoregressive rollout is needed. The training corpus has 55,049 full-vehicle simulations of 10 public vehicles from CCSA and NHTSA. Pretraining uses 39,824 of them across 8 vehicles. Generating the data took about 12 million CPU core-hours, run with the open-source OpenRadioss solver. All runs are full-frontal rigid-wall impacts at 56.3 km/h (35 mph). Crashtral is built on Armadillo, a multi-scale transformer that follows the FE hierarchy of nodes, elements, parts and vehicle. Training memory grows linearly with mesh size. Context parallelism splits it across GPUs, so 4 H200s handle 60M-node meshes. On a single vehicle (Pickup 1), Armadillo reaches 7.80, 7.33 and 7.11 mm displacement error at sizes S, M and L. The strongest baseline, SMART, scores 9.22, 8.81 and 8.48 mm. That is 15 to 17% lower error. Bending error is 0.71°, against 0.92° for CrashSolver and 2.83° for SMART. The foundation-model result depends on scale. Against 8 per-vehicle specialists at equal compute, the generalist trails at S (-8.0% displacement). It overtakes them at L: +2.7% on displacement, +4.8% on plastic strain and +0.5% on stress. On crash metrics across 128 held-out simulations, Crashtral predicts: Mistral measures value with a data-efficiency multiplier: simulations saved versus training from scratch. More pretraining vehicles mean better transfer. A model pretrained on 3 vehicles ranks below the 8-vehicle Crashtral. Mistral’s launch post and X post say predictions take seconds instead of up to 24 hours. The paper gives exact figures for large meshes. One frame of a 20M-node mesh takes 9 s on 1 H200. A full 200 ms crash (40 frames) takes about 6 minutes at 20M nodes. Check out the the paper on arXiv , the Mistral launch post and the announcement on X . You can check the deployment options and specs here through our GPULeaderboard.com chrome extension . Also, feel free to follow us on Twitter and don’t forget to join our 150k+ML SubReddit and Subscribe to our Newsletter . Wait! are you on telegram? now you can join us on telegram as well. Need to partner with us for promoting your GitHub Repo OR Hugging Face Page OR Product Release OR Webinar etc.? Connect with us The post Mistral AI Releases Crashtral, a 1.5B Crash Simulation Foundation Model appeared first on MarkTechPost .",
+      "published_date": "2026-12-04",
+      "tags": [
+        "Agentic AI",
+        "AI Infrastructure",
+        "AI Paper Summary",
+        "AI Shorts",
+        "Applications",
+        "Artificial Intelligence",
+        "Editors Pick",
+        "Enterprise AI",
+        "For Devs",
+        "Language Model",
+        "Large Language Model",
+        "Machine Learning",
+        "New Releases",
+        "Physical AI",
+        "Python",
+        "Staff",
+        "Tech News",
+        "Technology"
+      ],
+      "organization": "",
+      "raw_metadata": {
+        "feed_name": "MarkTechPost",
+        "feed_url": "https://www.marktechpost.com/feed/"
+      }
+    },
+    "rule_score": 23.0,
+    "rule_reasons": [
+      "🔥 熱門關鍵字: fine-tuning",
+      "⚖️ 來源權重: rss +15"
+    ],
+    "llm_score": 65,
+    "llm_reason": "跨車型碰撞預測具技術深度，但驗證場景狹窄且未見開源資訊。",
+    "novelty": 12,
+    "impact": 13,
+    "trending": 13,
+    "practicality": 10,
+    "blog_worthiness": 17
+  },
+  {
+    "item": {
+      "source": "rss",
+      "source_name": "KDnuggets",
+      "title": "Forget LLMs: Next-Concept Modeling Could Change AI Forever",
+      "url": "https://www.kdnuggets.com/forget-llms-next-concept-modeling-could-change-ai-forever",
+      "authors": [
+        "Abid Ali Awan"
+      ],
+      "abstract": "Forget LLMs: Next-Concept Modeling Could Change AI Forever Could Next-Concept Modeling (NCM) change the future of AI? Explore how coarse-to-fine text generation challenges traditional LLMs and diffusion models, promising faster inference, lower costs, and more efficient AI. By Abid Ali Awan , KDnuggets Assistant Editor on December 4, 2026 in Artificial Intelligence Over the past few years, we have been making AI models faster and more efficient by improving almost everything around them. From powerful GPUs and optimized CUDA kernels to inference frameworks like vLLM and SGLang , the focus has been on reducing latency, increasing throughput, and lowering the cost of generating tokens. But what if the biggest improvement comes from changing how AI generates text in the first place? Most large language models (LLMs) still generate one token at a time. Techniques like speculative decoding and multi-token prediction help speed up this process, but they largely work within the same autoregressive approach. Now, researchers are exploring fundamentally different ways to generate text. Diffusion language models, such as Google's DiffusionGemma, can generate and refine multiple tokens in parallel rather than producing them sequentially. The challenge is maintaining generation quality while reducing the number of steps needed to produce a response. This is where Next-Concept Modeling (NCM) comes in. Developed by researchers at Stanford, NCM generates text from broad concepts to finer details, predicting multiple codes in parallel at each level. In their experiments, it achieved quality comparable to or better than strong diffusion baselines while generating text 10–31 times faster . In this article, we'll explore how NCM works, what makes it different, and why it could change the future of AI text generation. What Is Next-Concept Modeling? NCM is a new approach to text generation developed by researchers at Stanford University. Instead of predicting the next token, it predicts increasingly detailed representations of text, starting with broad concepts and gradually adding finer details. The idea is simple. Before generating the final text, the model builds a hierarchy of discrete codes. Early levels contain fewer codes representing the overall structure, while later levels contain more codes that capture specific details. Once the hierarchy is complete, a decoder converts these representations into readable text. What makes NCM interesting is that it predicts all the codes within each level in parallel . Traditional autoregressive LLMs generate tokens sequentially, while diffusion language models typically refine a sequence over multiple steps. NCM takes a different approach by generating an entire level at once, then moving to the next, more detailed level. This reduces the number of sequential generation steps without requiring the model to generate the complete text in one shot. The result is a promising alternative to conventional language generation, especially for tasks where both speed and output quality matter. Next-Concept Modeling vs. Diffusion vs. Autoregressive Language Models To understand what makes NCM different, let's compare it with the two other approaches to language generation: autoregressive and diffusion models. All three aim to generate coherent text, but they differ in how they produce it. Autoregressive models generate one token at a time, diffusion models refine multiple tokens over several steps, and NCM generates increasingly detailed representations of the output. 1. Autoregressive Language Models Most popular LLMs today use autoregressive generation. They predict one token at a time, using the prompt and all previously generated tokens as context. As shown in the diagram, the model starts with \"The sky is\" and predicts \"blue\" , followed by \"and\" , then \"bright\" , continuing until the sentence is complete. Each token depends on the previous context, so the model cannot generate all the tokens simultaneously. This approach works exceptionally well for coding, reasoning, and general text generation. However, producing longer responses requires more sequential decoding steps, which can slow down inference. 2. Diffusion Language Models Diffusion language models approach generation differently. Instead of predicting the next token, they start with a masked or noisy sequence and gradually refine it over multiple steps. In the diagram below, the model begins with \"The sky is\" followed by masked positions. During each denoising step, it predicts or updates multiple positions in parallel until the complete sentence emerges. Unlike autoregressive models, diffusion models are not restricted to generating words from left to right. They can work on different parts of the sentence simultaneously. The advantage is parallel generation. However, the model may need several refinement steps to produce a high-quality response, adding computational overhead. 3. Next-Concept Models NCM takes a different approach by combining hierarchical generation with parallel prediction. Instead of generating individual tokens or repeatedly refining masked text, NCM predicts a hierarchy of discrete representations, moving from coarse concepts to finer details. As illustrated in the diagram below, the model first produces a coarse representation of the response. It then generates increasingly detailed levels, with multiple codes predicted in parallel at each level. Finally, a decoder converts those representations into the complete sentence. The important difference is that NCM generates new levels of detail rather than repeatedly refining the same token sequence . This allows NCM to reduce the number of sequential generation steps while retaining parallel prediction within each level. How Fast Is Next-Concept Modeling Really? The researchers evaluated NCM across several tasks, including text generation, summarization, translation, and Sudoku. Compared with the diffusion language model baselines used in the paper, NCM achieved the following reported generation speedups: Benchmark NCM speedup LM1B text generation 21× OpenWebText generation 10× XSum summarization 31× NCM also required approximately 4–5× fewer training-token exposures than strong diffusion baselines in the reported language-modeling experiments. Another interesting result came from Sudoku, where NCM outperformed the evaluated autoregressive and diffusion baselines across different difficulty levels while using fewer model evaluations. These findings are promising, but they come from research-scale experiments with specific baselines. They do not establish that NCM is faster or better than frontier commercial LLMs. The bigger question is whether these efficiency improvements will hold as NCM scales to larger models and more demanding real-world tasks. You can explore the complete benchmarks and experimental results in the original research paper. Is Next-Concept Modeling Going to Replace Large Language Models? Probably not anytime soon, but it could change how future language models generate text. The early results are impressive. Researchers demonstrated 10–31× faster generation than strong diffusion language model baselines , while achieving comparable or better quality on several benchmarks. However, these results don't mean NCM is already faster or better than production models like GPT or Claude. NCM is still at the research stage. It has not yet demonstrated the capabilities, scale, or reliability of leading production LLMs. But that is what makes this research interesting. Rather than simply optimizing existing models, researchers are rethinking the generation process itself. Can Next-Concept Modeling Actually Reason? The early results are promising, especially when it comes to solving problems that require planning and satisfying multiple constraints. The researchers tested NCM on Sudoku puzzles across three difficulty levels: easy, medium, and hard.",
+      "published_date": "2026-12-04",
+      "tags": [],
+      "organization": "",
+      "raw_metadata": {
+        "feed_name": "KDnuggets",
+        "feed_url": "https://www.kdnuggets.com/feed"
+      }
+    },
+    "rule_score": 33.0,
+    "rule_reasons": [
+      "🔥 熱門關鍵字: reasoning, speculative decoding, diffusion, diffusion language model",
+      "⚖️ 來源權重: rss +15"
+    ],
+    "llm_score": 54,
+    "llm_reason": "概念到細節生成具架構新意，但摘要缺乏實測、實作與方法細節。",
+    "novelty": 13,
+    "impact": 10,
+    "trending": 13,
+    "practicality": 6,
+    "blog_worthiness": 12
+  },
+  {
+    "item": {
+      "source": "rss",
+      "source_name": "HuggingFace Blog",
+      "title": "Ash: a leading Physical AI model built for the edge",
+      "url": "https://huggingface.co/blog/MultiverseComputingCAI/ash-a-compact-robot-model",
+      "authors": [],
+      "abstract": "Back to Articles Ash: a leading Physical AI model built for the edge Team Article Published December 4, 2026 Upvote 9 +3 Antonio Tiene AntonioTN Follow MultiverseComputingCAI Ander Alvarez Sanz ander-alvarez Follow MultiverseComputingCAI Alessandro Genuardi AlexDGenu Follow MultiverseComputingCAI Oliver Wirjadi oliverwirjadi Follow MultiverseComputingCAI Bakbergen Ryskulov bryskulov-mc Follow MultiverseComputingCAI While a robot's low-level controls run on board, the AI models driving them often can't. Vision-Language-Action models (VLAs) are currently the standard for this kind of task, effectively being the \"brain\" of the robot. All of these compete for computing and memory on a board already busy enough running the controller's stack (movement, perception, energy management etc.). The cloud is the usual workaround, but it ties every decision to a network link that adds delay and can drop out. Our solution? Ash, a compact VLA built by applying our CompactifAI technology to π0.5, one of the leading open-source robotic models pioneered by Physical Intelligence. It comes in two versions, Ash-Droid and Ash-Libero, both about 60% smaller than the original. Each scores higher on public benchmarks and runs in 40-50% less time with half the memory. Most importantly, it fits on an off-the-shelf edge computer, where the original, as released, runs out of memory. Models: Ash-Droid and Ash-Libero . At a glance π0.5, original Ash-Droid Ash-Libero Role Generalist, real-robot data Specialist, simulated tabletop Parameters 3.62B 1.51B (58.3% fewer) 1.46B (59.7% fewer) Weights file 7.47 GB 3.02 GB 2.92 GB MolmoSpaces 20.5% 30.8% RoboLab 30.6% 41.8% LIBERO-PRO 53.7% 58.1% Latency, NVIDIA H200 30.2 ms and 26.1 ms 17.1 ms 15.6 ms Latency, NVIDIA RTX 5080 53.6 ms and 50.7 ms 25.7 ms 24.2 ms Latency, Jetson Orin Nano Super, 8 GB Did not fit* 230 ms 221 ms Latency, Raspberry Pi 5, 8 GB, INT8 16.9 s 7.1 s (2.4× faster) Peak memory, NVIDIA H200 7.3 GB 3.6 GB 3.7 GB Peak memory, NVIDIA RTX 5080 7.0 GB 3.3 GB 3.4 GB * With stock PyTorch and TensorRT on JetPack 6.2.1, at full precision. See the speed section for details. Benchmark scores are from our own runs of both models. The parameter count of π0.5 is that of its released checkpoint. Latency is with TensorRT; where the original has two values, they are its DROID and LIBERO versions. A robot carries its model with it A language model can live in a data center. A robot model usually cannot. It has to answer several times per second, on the computer inside the robot, next to the cameras and the motors. The best open robot models were built on large GPUs. π0.5, released by Physical Intelligence, has 3.62 billion parameters in its released checkpoint. That is a lot to fit on embedded hardware, and every parameter costs memory and time in the control loop. Making the model smaller is the obvious answer. So we set ourselves three questions. Can the model lose more than half its size and keep its behaviour? Once it is small, can it still be trained to do better? And what does the smaller model buy on real hardware? Terms used in this post. A vision-language-action model (VLA) takes camera images and a written instruction and outputs robot movements. Task success is the share of attempts in which the robot completes the task. A decision is one run of the model, which produces a short sequence of movements. The frontier in our charts is the best score available at each model size. What we did We used CompactifAI, the technology behind our compact language models, and applied it to a robot model for the first time in public. The work has four steps: Analyse. A tensor-network analysis of the original model shows which parts of the network carry its behaviour and how far each part can be reduced. Compress. The model is compressed using CompactifAI by Multiverse Computing with a combination of techniques chosen per component. Heal. The compressed model is retrained with the full-size model as its teacher, until it reproduces the teacher's behaviour. Fine-tune. This is what makes Ash more than a smaller copy. A compact model is cheap to train, so we fine-tuned it on data chosen for the weaknesses the original shows. We did this twice, starting from two versions of π0.5 published by Physical Intelligence. The DROID version is a generalist, trained on real-robot data from many labs, scenes and objects. The LIBERO version is a specialist: it was fine-tuned on 40 tasks set on one simulated tabletop. Ash-Droid and Ash-Libero inherit those roles, and each is tested where its role is put under pressure. Ash-Droid: the generalist that outperforms much larger competitors on MolmoSpaces MolmoSpaces, a public benchmark from the Allen Institute for AI, puts a robot arm in simulated houses with objects and camera views the model was not built for, and asks it to pick, place, open and close. Its leaderboard separates models that trained on MolmoSpaces data from models that did not. Ash-Droid never saw MolmoSpaces data, so it competes in the second group, with the original π0.5 ( pi05_droid_jointpos ). We compressed that checkpoint, then fine-tuned the compact model on DROID real-robot data and on open simulation data outside both test benchmarks. MolmoSpaces, mean of 9 tasks: 30.8% for Ash-Droid (1.51B parameters), 20.5% for the original π0.5 DROID (3.62B). That is 10 points above the original, at 42% of the size (95% interval +9.1 to +11.4), and ahead on every one of the nine tasks. Most of the gain over the original comes from training data rather than from compression. For reference, pi05_droid_jointpos_polaris , PI's full-size π0.5 DROID further trained on simulated PolaRiS data, which we used as a teacher for Ash-Droid, scores 29.9% in our harness. Ash-Droid matches it at 42% of the size. Figure 1. Model size against mean success on the 9 MolmoSpaces tasks, for models that do not use MolmoSpaces data and state their size. Other models are from the MolmoSpaces leaderboard. Three entries that pair a Gemini planner with a policy do not state a size and are not shown, and entries scoring below the original π0.5 are not all shown. Among models that did not train on MolmoSpaces data, nothing smaller than 4 billion parameters scores higher. Ash-Droid is also ahead of three models of about 5 billion parameters, more than three times its size. Figure 2. Success rate per task against the original π0.5 DROID, both models run by us with the official benchmark code. Ash-Droid is ahead on all nine, most of all on picking in standard scenes, where it more than doubles the original. We also tested Ash-Droid on RoboLab , NVIDIA's public Isaac Sim benchmark of 120 tabletop manipulation tasks across more than 300 objects (10 episodes per task, 1,200 in total), covering visual, spatial and multi-step skills on the DROID robot arm without training in RoboLab. RoboLab, 120 tasks: 41.8% success rate for Ash-Droid (1.51B parameters), 30.6% for the original π0.5 DROID (3.62B). That is 11.2 points above the original, at 42% of the size (95% interval +7.6 to +15.1), and ahead across simple (43.6% vs 33.6%), moderate (43.1% vs 30.8%) and complex tasks (32.4% vs 18.9%). On the public RoboLab leaderboard, which ranks policies by success rate (the share of the 1,200 episodes completed, with a 95% Clopper-Pearson interval), the original π0.5 is listed at 28.0% (25.5–30.6%). Ash-Droid's 41.8% (39.0–44.7%), measured the same way, would place it eighth of 21 entries. Among vision-language-action models, only BiMind v0.5 (8B, 49.2%) scores higher; Ash-Droid is ahead of every other VLA, including HiDream-O1-Embodied (6B, 39.9%) and BiMind v0.1 (7B, 33.3%), at a quarter of their size. It is also ahead of larger world-model policies such as NVIDIA's Cosmos3-Nano-Policy (16B, 36.8%) and DreamZero (14B, 25.7%).",
+      "published_date": "2026-12-04",
+      "tags": [],
+      "organization": "HuggingFace",
+      "raw_metadata": {
+        "feed_name": "HuggingFace Blog",
+        "feed_url": "https://huggingface.co/blog/feed.xml"
+      }
+    },
+    "rule_score": 28.0,
+    "rule_reasons": [
+      "🔥 熱門關鍵字: vision language, world model",
+      "⚖️ 來源權重: rss +15"
+    ],
+    "llm_score": 59,
+    "llm_reason": "壓縮既有機器人模型以支援邊緣部署，但方法新意有限，效能待驗證。",
+    "novelty": 6,
+    "impact": 12,
+    "trending": 14,
+    "practicality": 13,
+    "blog_worthiness": 14
+  },
+  {
+    "item": {
+      "source": "hackernews",
+      "source_name": "Hacker News",
+      "title": "I quit big tech to build with AI",
+      "url": "https://drawsolve.com/blog/building-with-ai",
+      "authors": [
+        "James_Stryker_D"
+      ],
+      "abstract": "Author here. I’m a career mechanical/product-design engineer (23 years in hardware, first real software build) who left Big Tech in April to build a first-principles engineering physics engine solo with coding agents (LLMs formulate symbolic residual equations R(x) = 0), and an independent deterministic solver handles all the math and goal-seeking. Across 1,000+ sessions, ~300k LOC, and a test suite ~75% the size of the product, the most surprising part was Week 2: newer frontier models obsoleted most of my 5-month, 89-step stateless pipeline, letting me refactor down to 15 steps and delete ~100k LOC while making the engine stronger across new domains. Happy to answer technical questions on preventing architectural drift across 1,000+ agent sessions, solver/LLM boundaries, or the 89→15 step rebuild.",
+      "published_date": "2026-12-04",
+      "tags": [
+        "hackernews"
+      ],
+      "organization": "",
+      "raw_metadata": {
+        "points": 832,
+        "num_comments": 440,
+        "hn_url": "https://news.ycombinator.com/item?id=50754860",
+        "object_id": "50754860"
+      }
+    },
+    "rule_score": 26.0,
+    "rule_reasons": [
+      "🔥 熱門關鍵字: agent",
+      "🔥 HN 爆紅: 832 points"
+    ],
+    "llm_score": 53,
+    "llm_reason": "Agent 與確定性求解器分工具故事性，但缺少驗證與實作細節",
+    "novelty": 7,
+    "impact": 6,
+    "trending": 20,
+    "practicality": 7,
+    "blog_worthiness": 13
+  },
+  {
+    "item": {
+      "source": "rss",
+      "source_name": "Apple ML",
+      "title": "Points That Matter: Informative Point Selection for Training-Free Referring Segmentation",
+      "url": "https://machinelearning.apple.com/research/informative-point-selection",
+      "authors": [],
+      "abstract": "research area Computer Vision , research area Methods and Algorithms conference NeurIPS content type paper published December 2026 Points That Matter: Informative Point Selection for Training-Free Referring Segmentation Authors Pouya Sadeghi†, Shawn (Data) He, Pablo Guerrero Vela, C (they them) Thomas, Alex Wong, Sirisha Rambhatla† View publication Copy Bibtex A small set of point prompts can connect language-based localization to pixel-level segmentation, but its usefulness depends on which points are selected. A coarse bounding box may include distractors and background, and poorly chosen points can further misdirect the segmenter. We study how to construct informative prompts under a small point budget without task-specific training. Our method, PinPoint, fuses four classical visual cues to select spatially diverse interior points, uses a frozen vision-language model (VLM) to verify their positive or negative semantics, and filters low-confidence labels before prompting SAM. Under a matched five-point budget with boxes, verifier, filter, and segmenter fixed, PinPoint improves cumulative Intersection-over-Union (cIoU) by 5.2–10.1 points over the strongest of five non-uniform heuristic selectors on each RefCOCO split, and by 11.9–18.2 points over uniform sampling across RefCOCO/+/g. On gRefCOCO, it improves masks for returned boxes while leaving no-target accuracy unchanged. The gains come from improved point prompts, with both foundation models kept frozen. † University of Waterloo Related readings and updates. PointConvFormer: Revenge of the Point-based Convolution May 22, 2023 research area Computer Vision , research area Methods and Algorithms conference CVPR We introduce PointConvFormer, a novel building block for point cloud based deep network architectures. Inspired by generalization theory, PointConvFormer combines ideas from point convolution, where filter weights are only based on relative position, and Transformers which utilize feature-based attention. In PointConvFormer, attention computed from feature difference between points in the neighborhood is used to modify the convolutional weights… Read more DeepPRO: Deep Partial Point Cloud Registration of Objects October 8, 2021 research area Computer Vision , research area Methods and Algorithms conference ICCV We consider the problem of online and real-time registration of partial point clouds obtained from an unseen real-world rigid object without knowing its 3D model. The point cloud is partial as it is obtained by a depth sensor capturing only the visible part of the object from a certain viewpoint. It introduces two main challenges: 1) two partial point clouds do not fully overlap and 2) keypoints tend to be less reliable when the visible part of… Read more Discover opportunities in Machine Learning. Our research in machine learning breaks new ground every day. Work with us",
+      "published_date": "2026-12-03",
+      "tags": [],
+      "organization": "",
+      "raw_metadata": {
+        "feed_name": "Apple ML",
+        "feed_url": "https://machinelearning.apple.com/rss.xml"
+      }
+    },
+    "rule_score": 23.0,
+    "rule_reasons": [
+      "🔥 熱門關鍵字: vision language",
+      "⚖️ 來源權重: rss +15"
+    ],
+    "llm_score": 55,
+    "llm_reason": "融合視覺線索與語意驗證改善分割提示，無須訓練，但未提及程式碼。",
+    "novelty": 10,
+    "impact": 11,
+    "trending": 10,
+    "practicality": 10,
+    "blog_worthiness": 14
+  },
+  {
+    "item": {
+      "source": "blog",
+      "source_name": "Latent Space",
+      "title": "Deep Dive on Grok Bot 1.0 — Lauren Tan & Matt Palmer, SpaceXSI",
+      "url": "https://latent.space/p/deep_dive_on_grok_bot_1_0_lauren_tan_matt_palmer_spacexsi/",
+      "authors": [
+        "Latent Space"
+      ],
+      "abstract": "When Matt Palmer (@mattyp) joined Cursor, he set himself a small onboarding challenge. How much could he learn without Slacking his new manager, Lee Robinson? He gave an early Grok Bot access to the team’s knowledge bases and started asking it the questions he would normally ask a coworker. A surprising amount of the answer was already in Slack. That’s the easiest way into this episode. The more interesting question is what happens when the same bot joins a Slack thread with your coworkers, comes to a meeting, and can pick up the work afterward. We sat down with Matt and Lauren Tan (@poteto) at AI Engineer CODE to see how far they’ve pushed that idea in Grok Bot 1.0 . If you can watch, see the annotated video on YouTube for the meeting demo, Matt’s changelog clips, and the original charts from Lauren’s talk. A bot gets a seat in the meeting Lauren gives an example from client engineering. Say she’s working on performance and misses a meeting where someone proposes a speedup. A bot sitting in on the call can pick up the idea, recognize why it matters to her work, and bring it back to her. That last step is what makes the meeting demo worth watching. Once you know what a person is working on, you have a reason to pay attention to one sentence in a 45-minute meeting. Matt takes it a step further. One bot can look for feedback on X and hand it to a second bot that kicks off cloud coding agents in Cursor Projects. The handoff matters because the bot can go from answering a question to assigning a piece of work in the tools the team already uses. What do you do with 11,000 pull requests? Lauren’s team merged about 11,000 PRs in October. She estimates that less than a fifth went toward new features. Most of the work went into bugs, polish, reliability, and speed. Her CODE talk shows the volume alongside the revert rate and app-performance measurements. Those are the numbers I’d want to see before getting excited about the PR count on its own. 11,000 merged PRs in a month and the revert rate behind the number What a bot can do after joining your Slack thread or team call Why a skill should restate the task before it gets to work Blind comparisons and rubrics for grading agent skills What the harness still owns as the models get better What a dedicated computer gives an always-on agent How real workflows become Grok Bot changelog videos Thanks to Jira from Atlassian for supporting this episode. Grok Bot 1.0 · Lauren’s AI Engineer CODE talk · Matt and Sarah on developer videos 0:00 Cold open 0:20 Grok Bot’s road to 1.0 4:30 Meet Lauren Tan and Matt Palmer 7:20 Team Bots in Slack 11:32 The Grok Bot changelogs 13:57 A bot joins the call 15:27 11,000 pull requests and the revert rate 17:22 Making a skill restate the task 24:20 Optimizing skills with SkillOpt 26:56 Blind comparisons and skill evals 31:32 What the harness owns 34:25 Two bots and one pull request 44:00 A bot with its own computer 58:08 Rebuilding Cursor on Dune 1:01:10 How feedback reaches the team",
+      "published_date": "2026-12-04",
+      "tags": [
+        "blog"
+      ],
+      "organization": "",
+      "raw_metadata": {
+        "blog_name": "Latent Space",
+        "blog_url": "https://www.latent.space/"
+      }
+    },
+    "rule_score": 23.0,
+    "rule_reasons": [
+      "🔥 熱門關鍵字: agent",
+      "⚖️ 來源權重: blog +15"
+    ],
+    "llm_score": 50,
+    "llm_reason": "會議與多代理交接情境有趣，但摘要缺乏方法及可複現細節。",
+    "novelty": 6,
+    "impact": 9,
+    "trending": 15,
+    "practicality": 9,
+    "blog_worthiness": 11
+  },
+  {
+    "item": {
+      "source": "hackernews",
+      "source_name": "Hacker News",
+      "title": "How I almost found the eMudhra d=4 Private Key",
+      "url": "https://blog.hboeck.de/archives/910-How-I-almost-found-the-eMudhra-d4-Private-Key.html",
+      "authors": [
+        "hannob"
+      ],
+      "abstract": "Thursday, December 3. 2026 How I almost found the eMudhra d=4 Private Key Recently, it was discovered that the private keys belonging to multiple issuing certificates from the certificate authority eMudhra were insecure . While there have been plenty of security incidents affecting WebPKI certificate authorities in the past, something like that has never happened before: a full compromise of private keys able to issue trusted web certificates. The issue itself is easy to understand. The affected keys use the ECDSA algorithm, a commonly used signature algorithm based on elliptic curves, with the curve p384r1. We do not need to understand anything about elliptic curves to understand this vulnerability. It is sufficient to understand that an ECDSA private key is simply an integer number that we call d . Usually it's a large number. The affected eMudhra keys, however, were small, one of them was simply \"4\", the others were all small enough to fit into a single byte. I am developing a tool named badkeys that identifies insecure cryptographic public keys. Finding security incidents like this one is, pretty much, exactly what badkeys is supposed to do. However, badkeys has not found this vulnerability, although, arguably, it was close. I want to share that backstory here. In November 2025, eleven months before the eMudhra incident was discovered, Theo Buehler created a bug report in the badkeys issue tracker titled: \"Are elliptic curve keys corresponding to small private keys bad keys?\" It proposed to do the exact thing that would have found the eMudhra vulnerability: check for elliptic curve keys with small private key values. I thought that this was a valid request. The idea that, accidentally, someone might create a key from a very small value sounded plausible. My experience is that if you can plausibly imagine a security flaw in public key cryptography, you will usually be able to find the flaw in the wild if you search long enough. badkeys uses various approaches to identify different security vulnerabilities. In many cases, known-compromised keys are simply part of a large blocklist of hashes. The blocklist is, e.g., used to identify keys affected by the \"famous\" Debian OpenSSL bug. Other vulnerabilities are detected algorithmically. For example, RSA keys with primes that are close to each other can be detected and broken with the Fermat factorization method, which is easy to implement and very fast. The simplest way to detect elliptic curve keys with small private values would have been to add them to the blocklist. This would require some decisions, e.g., which values and which curves to cover (there exists a large number of obscure elliptic curves as a result of NIH syndrome and crypto-nationalism). I had already created a script that would create keys for values up to 16 for the most common curves. Which means I already had one of the affected private keys stored on my laptop. I also already had a collection of \"interesting\" keys that I scan regularly with badkeys. Those included all certificates included in CCADB, a public database with information about certificate authorities, including all currently used root and intermediate certificates. If I had added the keys from my preliminary script to the badkeys blocklist, a cronjob would have found the d=4 key. However, I wondered whether there was a more elegant way to identify these keys using algorithmic detection, possibly allowing to detect a large number of \"small\" private keys without growing the blocklist. In December 2025, during 39C3, I talked to Nadia Henninger, who is an expert on attacking public keys. Nadia suggested that an algorithm known as Pollard's Lambda or Pollard's Kangaroo might be the best approach. Alternatively, the Baby Step Giant Step algorithm would also be an option. During that same conversation, Nadia also introduced me to Keegan Ryan, and he had an idea about RSA keys (looking at the ratio of 0 vs. 1 bits in the public modulus) that would lead to the discovery of a new class of vulnerable RSA keys with repeating zero patterns that can be factored efficiently. Using Pollard's Kangaroo sounded good. However, the algorithm was a tad bit too complicated to be implemented quickly, and I hadn't found an existing implementation that could be adapted and integrated into badkeys easily. Also, most of my work on badkeys in the following months was on the RSA findings. There's a side story here. While investigating that RSA vulnerability, we discovered that many of the affected vulnerable keys were generated by a software called CompleteFTP. Naturally, I downloaded a trial version of CompleteFTP and looked at the generated keys. They did not look like the insecure keys we had seen, but they looked odd nonetheless. The RSA keys had a large public exponent. This is quite unusual, as the RSA public exponent is usually a small number, and, these days, almost always set to a standard value of e=65537 . When I saw that unusually large public exponent, I immediately suspected that there might simply be a confusion between private and public key values. (The RSA formulas still work if you swap private and public exponent.) A quick check confirmed it: CompleteFTP on Linux created keys with the private exponent d=65537 . There's a generic algorithm to break small private d RSA keys called Wiener's attack, and I subsequently added it as a check in badkeys. There surely is some irony in the fact that I went out to look for a way to implement a check for ECDSA keys with small d values, and ended up finding RSA keys with small private d values and implemented a check for them first. When wondering about those small private d ECDSA keys, an obvious question one might ask is if such keys have been discovered anywhere else. As far as I am aware, plenty of people have looked for them since the eMudhra incident became known, but no one has reported any other production keys yet. However, elliptic curve keys with small values have been occasionally used in test suites. The source code of Google's boringssl contains test vectors with keys in JSON Web Key format with some such example keys, including ECDSA p384 keys with d=2 and d=3 . That's, obviously, quite close to d=4 . The badkeys blocklist includes many example keys, including these boringssl test keys. These example keys use ECDH instead of ECDSA, but badkeys treats those identically. It was another instance where badkeys was very close to finding the eMudhra keys. How the weak eMudhra keys were actually found While badkeys was close to finding the eMudhra keys, eventually, they were found with a different tool. Nevertheless, badkeys played a role in its discovery. On October 17th, 2026, I was contacted by someone who called himself Wayne. He, apparently, had audited badkeys (likely with the help of AI tools) and reported a couple of issues. While of low severity, the reports were legitimate and valuable. (They are all fixed now.) In a follow-up mail, Wayne implied that a major WebPKI issue was about to be disclosed and that I should keep my ears open. I heard more rumors on Monday (October 19th), and after I started looking into it, I discovered that Chrome's CRLSet revocation system had blocked keys belonging to eMudhra intermediates. From there, it didn't take long to figure out what the bug was and I learned about the d=4 key. It was only hours later that rumors spread and the issue was revealed publicly. My suspicion was that Wayne had seen the badkeys bug report suggesting to scan for small elliptic curve keys. But, according to his account, that was not the case. Back in 2022 when I started developing badkeys, I noticed some odd things. I discovered, for example, multiple certificates with different kinds of compromised or weak keys that were already revoked. I got the feeling that someone else was working on something very similar.\n\n(341 points, 68 comments on Hacker News)",
+      "published_date": "2026-12-04",
+      "tags": [
+        "hackernews"
+      ],
+      "organization": "",
+      "raw_metadata": {
+        "points": 341,
+        "num_comments": 68,
+        "hn_url": "https://news.ycombinator.com/item?id=50758376",
+        "object_id": "50758376"
+      }
+    },
+    "rule_score": 21.0,
+    "rule_reasons": [
+      "🔥 HN 爆紅: 341 points"
+    ],
+    "llm_score": 49,
+    "llm_reason": "憑證私鑰漏洞案例具警示性，但與 GenAI 無直接關聯，且缺乏新方法。",
+    "novelty": 3,
+    "impact": 14,
+    "trending": 15,
+    "practicality": 7,
+    "blog_worthiness": 10
+  }
+]
