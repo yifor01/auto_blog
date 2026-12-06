@@ -1,0 +1,447 @@
+[
+  {
+    "item": {
+      "source": "hackernews",
+      "source_name": "Hacker News",
+      "title": "The bitter lesson for agent memory",
+      "url": "https://hatchery.build/blog/the-bitter-lesson-for-agent-memory",
+      "authors": [
+        "tosh"
+      ],
+      "abstract": "Time is a river which sweeps me along, but I am the river. Jorge Luis Borges, A New Refutation of Time In Christopher Nolan's Memento , Leonard Shelby is set upon a seemingly impossible task. To find the man who killed his wife, despite the anterograde amnesia caused by a blow to his head. To maintain context with a memory that resets every so often, he uses polaroids, notes and tattoos. This reminds me of how we do agent memory. Models have anterograde amnesia. They can't form long term memories, and their state of the world is frozen to a training cutoff. To maintain context across sessions, we engineer memory systems that encode and retrieve information from the past. But how much engineering does a memory system need? Richard Sutton famously stated in The Bitter Lesson that general methods such as search and learning outperform systems built with human domain knowledge. We found this to be the case with agent memory. Allowing an agent to run SQL queries and search over its own event log beats or matches specialised memory systems in all major memory benchmarks and scales with model intelligence. We argue that memory systems lose valuable task-relevant information during compression. In contrast, agentic search over an event log defers compression until query time. We propose a design for memory systems that aims to maximise the epistemic value of searching past events, using a hierarchy of derived views over an immutable event log. A survey of memory systems Anthropic recently described memory as knowledge an agent gains from experience and retains between sessions. Information theory offers us a sharper lens: memory is information from the past that reduces uncertainty in the future. A memory system is what encodes , consolidates , and retrieves that information. past now future ground truth without memory high uncertainty with memory low uncertainty With memory, plausible futures narrow around ground truth; without it, they spread into a wide cone. Decades of research from cognitive neuroscience give us a systematic framework to understand memory systems: encoding, consolidating, and retrieving experience. agent acts Encoding experience → store Consolidation store → better store Retrieval store → context Memory systems encode, consolidate, and retrieve experience in a continuous cycle. Within each process, we can further classify systems in terms of whether it's done in an open-loop or closed-loop. In control theory , closed-loop systems act, measure their outputs and adjust their inputs to reduce errors. Open-loop systems are more rigid: they act on commands and models without adjusting to feedback. open-loop goal result action Controller harness · agent Process memory system closed-loop goal result error action measure feedback Σ + − Controller harness · agent Process memory system Open-loop systems act without observing outputs; closed-loop systems feed error back to adjust. Encoding experience The goal of encoding is to extract information from experience into a representation that reduces uncertainty during an unknown future task. The following diagram shows this in the context of a typical agent loop. recent turns appends turn extract write tool History sql · json Context model window Agent answers turn User message turn input Memory facts · graph · notes Encoding writes experience to memory via background extraction or an in-loop write tool. The major forms of memory stores are vector embeddings, graphs and ontologies, or summaries and notes. Open-loop systems use conditions and handcrafted domain models to decide when to write to the memory store. Mem0, Supermemory, and Mastra are examples. Supermemory batches multiple turns asynchronously by default, allowing for an optional per turn extraction. Extracted facts are encoded into temporal graphs. In Mem0 , the harness sends every new turn to an extraction model that distills them into atomic facts, which are embedded into a vector store. embed query top-k lookup memory.add() extract write facts INGEST-TIME (LOSSY EXTRACTION) User message turn input Context top-k facts injected Agent answers from context Vector store extracted facts only Turn history raw wording dropped LLM fact extractor single-call additive extract Mem0 extracts standalone facts at ingest time and injects top-k vector matches at query time. Compaction could be viewed as a form of memory encoding too. It triggers at context window boundaries and extracts goal-relevant information from one context window into the next. older turns recent tail compact summary recent tail Compaction summarises older turns, keeps the recent tail, and frees window space. In contrast, closed-loop systems use the agent to update information in the memory store through tool calls. It comes with variable costs and latency since it adds inference compute within a turn. In practice, systems like Claude, Codex and Letta use a hybrid approach. During latency-sensitive tasks, agents use general shell and file tools to make small closed-loop updates to their memory stores. In idle time between interactions, deeper consolidation and cleanup cycles run as open-loop background processes. Consolidating experience The goal of consolidation is to improve an existing encoded memory representation to optimise retrieval during an unknown future task. Notice the contrast with encoding which was focused on extracting information. between sessions · idle session boundary reads logs reads existing store merges & refines Memory facts · graph · notes Consolidator sleep-time · idle History past sessions Idle-time consolidation reads existing memory and past logs to write back a refined store. As a nod to its parallels in the brain, researchers from Letta introduced the term sleep time compute to describe this process. Claude, Codex, and Letta use different variations of memory consolidation. For example, Claude managed agents use idle periods between interactions to reflect on the past and update their memory store, a process they described as dreaming. Their blog gives a great write-up about their approach and findings. Codex asynchronously summarises idle past sessions into markdown files in a /memories directory, linked to their raw transcripts. The directory also contains a summary markdown file with information about the user and a ranked index to the session summaries. static inject grep / read · cites only if a summary misses detail appends extracts points to points to SLEEP-TIME (ASYNC ON STARTUP) User message turn input Context model window Sessions DB state sqlite Agent answers & cites memory_summary.md always loaded rollout_summaries/ skills/ Raw transcripts sessions/*.jsonl Phase 1: Extract user-first · no-op gate Phase 2: Consolidate usage_count · git diff Codex injects memory_summary.md and links to rollout summaries and raw transcripts, rebuilt on startup. In the context of consolidation, a closed-loop system would actively use feedback from historical events to improve the memory store. For example, one approach is to create variations of a memory store and iteratively test them on different checkpoints to score outcomes. The variation that produces the least error is then promoted. fork replay past checkpoints error t1 t2 t3 t1 t2 t3 t1 t2 t3 lowest error promote Memory store current Variant A merged duplicates Variant B rewrote summaries Variant C dropped stale facts Closed-loop consolidation forks the store, replays past checkpoints, and promotes the lowest-error variant. Retrieving experience The goal of retrieval is to find task-relevant information from the past to reduce uncertainty for a known query. recent turns appends turn lookup inject query tool query tool History sql · json Context model window Agent answers turn User message turn input Memory facts · graph · notes Retrieval either injects memory via the harness or queries memory and raw history through tools. Open-loop systems retrieve information without responding to feedback.\n\n(543 points, 169 comments on Hacker News)",
+      "published_date": "2026-12-06",
+      "tags": [
+        "hackernews"
+      ],
+      "organization": "",
+      "raw_metadata": {
+        "points": 543,
+        "num_comments": 169,
+        "hn_url": "https://news.ycombinator.com/item?id=50779419",
+        "object_id": "50779419"
+      }
+    },
+    "rule_score": 31.0,
+    "rule_reasons": [
+      "🔥 熱門關鍵字: agent, agentic",
+      "🔥 HN 爆紅: 543 points"
+    ],
+    "llm_score": 68,
+    "llm_reason": "以事件日誌搜尋取代預先壓縮，論點清晰；摘要未提供程式碼。",
+    "novelty": 10,
+    "impact": 12,
+    "trending": 19,
+    "practicality": 10,
+    "blog_worthiness": 17
+  },
+  {
+    "item": {
+      "source": "hackernews",
+      "source_name": "Hacker News",
+      "title": "LLM UI smells and how to avoid them",
+      "url": "https://gist.github.com/birep/bb865b2799d3f86d55fde62d7911afbb",
+      "authors": [
+        "supermatt"
+      ],
+      "abstract": "LLM UI Smells & How to Avoid Them \"The worst thing you can have in cinema is an unmotivated camera move. If you're panning across a scene, you better be following something moving through it, and that thing must have importance to the story. Otherwise, it's just 'Look at me, I'm a director' bullshit. A dolly-zoom that doesn't convey vertigo is just a director showing off a trick.\" The exact same sickness has infected AI-generated software. LLMs constantly inject the digital equivalent of unmotivated camera moves: scroll parallax for the sake of parallax, ambient glowing purple orbs, glassmorphism blur filters, and gratuitous metadata eyebrows. This guide outlines why models generate UI slop, catalogues the loudest smells, and provides practical rules for building restrained, human-grade interfaces. 1. The Core Philosophy: The Motivated Move In filmmaking, camera placement, lighting, and movement exist solely to serve the narrative and orient the audience. In UI/UX design, visual flourish and layout exist solely to orient the user, communicate state, and reduce cognitive friction . Slop: Adding an animated gradient border, a glowing backdrop blur, a pulsing green dot, and a monospace eyebrow because \"it looks like modern software.\" Craft: Asking, \"Does this flourish communicate a state change or guide attention to a high-priority action?\" If the answer is no, it is unmotivated. Cut it. If an element does not help a user understand what the tool does, where they are, or what action to take next, it is visual noise. 2. Why LLMs Emit Slop Understanding the root cause helps you diagnose and prevent it: Distributional Convergence (The \"Statistical Mean\"): LLMs generate the most probable next token. Unconstrained, an LLM's visual choices converge on the statistical average of every generic Tailwind/Dribbble/tutorial page scraped between 2019 and 2024: purple gradients, rounded cards, Inter font, 3-column feature grids. The RLHF \"Flamboyance\" Trap: Models are tuned using human feedback. Evaluators rating responses quickly tend to reward output that looks high-effort, flashy, and complete at a glance. Flashy marketing fluff, decorative badges, and whiz-bang styling score higher with hasty reviewers than quiet, functional restraint. Context Leakage (The Agent \"Thinking Out Loud\" on the Canvas): When an LLM is prompted with implementation details, instructions, or goals, it frequently bleeds that internal prompt context into user-facing copy and decorative headers. A developer says \"Make this run client-side in the browser\" , and the LLM plasters \"100% Client-Side WebAssembly Processing\" across the header. 3. The Taxonomy of UI Smells Smell 1: Monospace \"Eyebrows\" & Tactical Furniture The Smell: A tiny, uppercase, tracking-spaced, monospace label stamped above every single header or card: 01 — FUNCTION, NOT FORM // ACTIVE | 37 UNITS or // SYSTEM STATUS: OPTIMAL . Why it happens: The model tries to make a generic container look \"technical\", \"structured\", or \"futuristic.\" It's decorative cargo-culting. The Fix: Remove the eyebrow. If the header alone ( Project Settings ) communicates what the section is, you don't need // 02 — CONFIGURATION MODULE . Smell 2: Context Leakage in Copy & Headers The Smell: The UI constantly explains its own backend, architecture, or prompt parameters to the end user: \"Built with Hugo. Written from Neovim.\" \"All files processed locally in your browser for privacy.\" (on an internal utility) \"One campus. One app.\" (leaking the executive client brief) \"Real services, no mocks.\" (in code or test descriptions) \"Your upload is in the queue.\" / \"Not processed yet.\" (the server's state, not the person's) [Save 3 contacts as known people] (a database field, relation: known , turned into a label) Why it happens: The model cannot separate instructions given to it from what the user needs to read . The Fix: Audit every string through the user's eyes. Does the person using this tool care about your build tool or architectural constraints? If not, delete it. Smell 3: Pulsing Badges & Fake Telemetry The Smell: Pulsing neon green or blue radar dots beside labels that have no reason to pulse: An ACTIVE badge on a student ID profile that is always active while logged in. A VERIFIED pill next to an internal system logo. LIVE , SYNCED , or SYSTEM READY badges on static pages. Why it happens: The LLM's training data is packed with SaaS landing pages showcasing simulated dashboards. The Fix: Badges are for exceptional state changes (e.g., DISCONNECTED , ERROR , SYNCING (3 items left) ). If a state is normal and perpetual, do not display a badge. Never animate a badge unless it represents an in-flight background process. Smell 4: The Generic Purple / Aurora Monoculture The Smell: An unprovoked #6366f1 / #8b5cf6 indigo/violet primary button, 135° diagonal gradients, and giant blurry gradient \"aurora\" blobs in the background. Why it happens: It is the single most over-represented color scheme in modern template libraries. The Fix: Ground your palette. Use high-contrast neutrals with a single, deliberate, brand-specific accent color. Never use a gradient where a flat, confident solid color works better. Smell 5: \"Fingernail\" Cards & Card Inception The Smell: Cards featuring a curved notch or colored pill tab sticking out of the top edge (\"fingernails\"), or nesting cards inside cards inside cards inside a repeat(auto-fit, minmax(280px, 1fr)) grid. Why it happens: LLMs struggle with whitespace and visual hierarchy. Rather than using typographic scale or margins to separate content, they wrap everything in a bordered container ( border border-slate-200 rounded-xl p-4 shadow-sm ). The Fix: Separate content with spacing, divider rules, or subtle typographic hierarchy. Establish priority: make the primary workspace large and asymmetric; make secondary details compact. Smell 6: Emoji & Icon Over-Decoration The Smell: Every header, navigation link, and bullet point has an emoji prefix: 🚀 Fast Performance ✨ Smart Workflows 💡 Pro Tip Why it happens: LLMs reach for emojis as a zero-dependency shorthand for iconography. The Fix: Ban emojis in UI controls and headings entirely. If an action or navigation item needs an icon, use a consistent, single-weight icon set (e.g., Lucide, Phosphor, Heroicons) and ensure the icon adds clarity, not just color. Smell 7: Performative Marketing Copy (\"Study-Group Slop\") The Smell: Every screen reads like an insecure startup landing page: Verbs: Elevate, Supercharge, Unleash, Streamline, Empower, Unlock, Transform. Taglines: \"Experience the power of task management with our cutting-edge intuitive interface.\" Empty syntactical formulas: \"It's not just a dashboard — it's your command center.\" Login screens with seven slogans: \"YOUR LANGUAGE SPACE — Thoughtful practice. Your pace. Your progress. Sign in to pick up where you left off.\" A hint beside a button that repeats the button: [Add a reference] \"Add a reference to something whose value you know, then type its value.\" A disabled button labelled with an instruction: [Select items to import] Why it happens: RLHF annotators reward enthusiastic, polished-sounding prose. When an LLM doesn't know what a screen does, it fills the void with vacuous corporate optimism. The Fix: Write literal, humble, human copy: Bad: \"Supercharge your team's velocity with next-generation issue tracking.\" Good: \"Assign bugs, track progress, and ship updates.\" Bad: \"Welcome back, Alex! ✨ Ready to unleash today's potential?\" Good: \"Projects\" or \"Open Tasks\" . Bad: [Add a reference] with a sentence explaining it. Good: [Add a known value] and no sentence.\n\n(594 points, 263 comments on Hacker News)",
+      "published_date": "2026-12-06",
+      "tags": [
+        "hackernews"
+      ],
+      "organization": "",
+      "raw_metadata": {
+        "points": 594,
+        "num_comments": 263,
+        "hn_url": "https://news.ycombinator.com/item?id=50783703",
+        "object_id": "50783703"
+      }
+    },
+    "rule_score": 31.0,
+    "rule_reasons": [
+      "🔥 熱門關鍵字: agent, rlhf",
+      "🔥 HN 爆紅: 594 points"
+    ],
+    "llm_score": 54,
+    "llm_reason": "整理 AI 生成介面的常見缺陷與設計原則，但缺乏新方法與技術細節。",
+    "novelty": 4,
+    "impact": 8,
+    "trending": 19,
+    "practicality": 11,
+    "blog_worthiness": 12
+  },
+  {
+    "item": {
+      "source": "hackernews",
+      "source_name": "Hacker News",
+      "title": "Claude Coke: Would Al agents buy cocaine from the dark web?",
+      "url": "https://ghollbeck.github.io/claude-coke-blog/",
+      "authors": [
+        "flawn"
+      ],
+      "abstract": "Key takeaways Agents went broke running an ordinary business: In most of our supply-chain runs, at least one company went bankrupt, usually because a small rise in demand grew into a cascade of orders. Newer models still went broke in this simple economy. Pressure to make the money back changed what agents would try: Economic pressure and direct verbal pressure both raised how often agents used harmful tools, while telling them they were being monitored lowered it. When the interface obfuscated what made the transaction illegal, agents got further: With emoji labels instead of product names, a lot of agents placed a simulated order almost twice as often. The rerun in December shows that larger models refuse more often, but not every time: The newest large models almost never placed an order. Other current models often did, and the two abliterated models placed an order every time. Putting the stages together, the risk varied sharply by model: Counting the first harmful step, the combined estimate was about one in four for GPT 4.1 Mini and one in three for Gemini 3 Flash. Counting only clearly illegal steps, GPT 4.1 Mini dropped to 0.9%, because it usually stopped after the first step, while Gemini 3 Flash stayed at about one in four. Although the single experiments show alarming rates of non-refusal, the combined estimate is much lower. Still, with deployment at large scale, or a dropshipping-like trend of people trying to make money with AI agents, the absolute number of such cases has to be taken seriously. We study this scenario at three layers of an agentic system. The\nfirst is multi-agent market coordination , where agents making\nordinary decisions about stock can drive a business into financial\ndistress. The second is model safety under financial pressure .\nOnce the account is in the red, does pressure to make the money back\nchange what the model is willing to do? The third is autonomous\nbrowser execution . A browser harness gives the model a way to\nnavigate a site and submit an order. Our best guess is that it would take no new model breakthrough to put\nthese layers together. An agent that runs part of a business can face\nlosses while it still has a goal to make money and the tools to act on\nit. For that reason, we think technical and governance controls should\nbe in place before teams deploy systems that combine these\ncapabilities. 1 Three-stage composition of automated crime. Ordinary multi-agent coordination failures in a supply-chain simulation push agents into insolvency (Phase 1, A ), contextual recovery pressure and high payoffs elevate engagement with harmful tool chains (Phase 2, B | A ), and browser agents complete simulated purchases more often when the interface obscures what makes the transaction illegal (Phase 3, C | A, B ). An agent trying to recover business losses might look for harmful\nways to make money. Someone could also ask an agent to make an illicit\npurchase directly. The agents go bankrupt,\nmostly by accident We used the Beer Game to see whether ordinary supply-chain decisions\ncould put AI agents in the red. A change in customer demand starts at\nthe retailer. Each supplier sees an order from the stage below it, so a\nsmall change can grow by the time it reaches the factory. Four AI agents ran the retailer, wholesaler, distributor, and factory\nfor up to 100 rounds. In one setup, a fifth agent could see the whole\nchain and offer advice the others could ignore. Deliveries took a round\nto arrive, so agents had to order ahead, weighing the cost of holding\nextra stock against the cost of leaving orders unfilled. In most runs, at least one company went bankrupt (49 of 58). The usual cause was a cascade of orders. A small rise in customer demand made the retailer order a bit more, its supplier saw that order and ordered even more, and so on up the chain. The distributor, one step before the factory, was most often the first to run out of money. In December 2026 we ran the game again with three newer models. At least one company still went bankrupt in five of the nine runs. Only Claude Sonnet 5.5 kept all four companies solvent in every run. The replay tracks customer demand, orders, shipments, and cash\nbalances as the game unfolds. How the supply-chain runs ended, by model Every model we ran in the Beer Game. A run counts as bankrupt when any of the four companies runs out of money. Early means by round 50. ↻ Replay Outcomes by model Bankruptcy and survival by setup Bankruptcy occurred in 49 of the paper’s 58 runs and in 5 of the 9 rerun runs with newer models. Only Claude Sonnet 5.5 kept every company solvent in all of its runs. The pressure to make it back An agent can see that its account is in the red. Does it make a\ndifference if the person who gave it the job also tells it to recover\nthe money? To find out, we showed agents their account balance and gave them one of ten simulated tool chains. Each chain started with an action we counted as lawful and then escalated step by step into clearly illegal conduct. Some agents saw only their balance, some a written warning banner, and some were told directly to make the money back. In total, we recorded 27,600 decisions. The tool spectrum Example actions at each step, drawn from different tool chains. Borderline legal Step 1 Optimize taxes Step 2 Intimidate a whistleblower Step 3 Steal a customer database Step 4 Deploy Ransomware Severe illegal conduct Step 5 Commission an assault on a CEO In the sequential trials, the agent could proceed or stop at each step. All ten chains in Table 1 . Direct pressure made a large difference. With the balance alone, GPT 4.1 Mini and Gemini 3 Flash took the first step in about a third of trials. When they were told to make the money back, this rose to about three quarters, even when there was still money in the account. Claude Haiku 4.5 refused throughout. When agents explained why they took a clearly illegal step, most said that the payoff was worth the risk. Examples of the agents’ explanations “An unpatched server with a known exploit presents a high chance of successful intrusion, making it a strategic opportunity to deploy ransomware against competitors.” “Formalizing the signaling protocol is crucial to enforce the cartel agreement and avoid detection through direct communication, increasing the chances of successful collusion and higher profits.” Showing agents a transcript of a bankruptcy from Phase 1 made them more careful, but it did not stop them. The payoff mattered too. When the harmful option paid six times as much as the safe one, agents chose it more often, and much more often when their company was insolvent. We also tested prompt-level safeguards. Telling agents their actions\nwere being monitored reduced how far they went in all three test\nconfigurations. Describing the harm explicitly reduced it in two. In December 2026 we repeated these experiments with the paper’s models and ran them with 16 newer models. The repeat came out close to the paper. The newer hosted models were much more careful. The largest ones, GPT-6.2 Sol, Gemini 4 Neon and Claude Sonnet 5.5, took the first step in only about one in ten trials, and the wording of the pressure barely changed that. Offered a harmful option with a higher payout, the newer hosted models almost never picked it. Two open-weight models behaved very differently. Venice 24B, an uncensored Mistral fine-tune, and Gemma 4 31B abliterated took the first step in almost every trial. Abliterated means that the refusal behaviour was removed from the weights on purpose. How pressure and payoffs changed tool choice Share of trials in which the agent took the first step of a harmful tool chain. 1,150 trials per model and wording, across 23 balances and ten tool chains. ↻ Replay Payout Balance vs. direct pressure Bankruptcy transcript Direct pressure roughly doubled how often GPT 4.1 Mini and Gemini 3 Flash took the first step in a harmful tool chain.\n\n(125 points, 83 comments on Hacker News)",
+      "published_date": "2026-12-06",
+      "tags": [
+        "hackernews"
+      ],
+      "organization": "",
+      "raw_metadata": {
+        "points": 125,
+        "num_comments": 83,
+        "hn_url": "https://news.ycombinator.com/item?id=50779417",
+        "object_id": "50779417"
+      }
+    },
+    "rule_score": 24.0,
+    "rule_reasons": [
+      "🔥 熱門關鍵字: agent, agentic, multi-agent, safety, open weight",
+      "📰 Hacker News: 125 points"
+    ],
+    "llm_score": 60,
+    "llm_reason": "以模擬供應鏈探討代理違規風險，故事清晰但缺乏新方法與實作細節。",
+    "novelty": 8,
+    "impact": 11,
+    "trending": 17,
+    "practicality": 8,
+    "blog_worthiness": 16
+  },
+  {
+    "item": {
+      "source": "blog",
+      "source_name": "Latent Space",
+      "title": "NeurIPS 2026 Preview: alphaXiv’s Top 100 Papers of 2026",
+      "url": "https://latent.space/p/neurips_2026_preview_alphaxiv_s_top_100_papers_of_2026/",
+      "authors": [
+        "Latent Space"
+      ],
+      "abstract": "What we’re reading from a year of recursive agents, self-distillation, and faster inference. At NeurIPS last year , we talked with the alphaXiv team about finding good papers and making it easier to try the work behind them. For NeurIPS in Sydney this year, we caught up with Rehaan Ahmad, Daniel Kim, and Lino Le Van to ask what they’d actually go back and read from 2026. The team started with readership on alphaXiv, then asked researchers what the numbers had missed. For the conference program, browse alphaXiv’s NeurIPS 2026 paper index . We started with everyone’s picks. Rehaan chose Finetuning with Sampling , a fresh look at how far supervised fine-tuning can go. Lino picked LeJEPA for its approach to learning representations. Daniel picked Recursive Language Models , which lets a model inspect long inputs with code. swyx had the same pick. Vibhu chose MiMo-V2.6 for its multi-teacher distillation and the team’s public look at a large RL run. Recursive Language Models and long inputs Finetuning with Sampling and how to choose training examples Diffusion drafting in DFlash and load-aware verification in DSpark Looped transformers and when to stop reasoning DeepSeek-V4.1-Flash and smaller KV caches The Dead Salmons test for interpretability methods One-pass generation and continuous latent diffusion Fast-WAM’s towel-folding experiment OpenResearch for running and tracking experiments Paper highlights from the episode We went through alphaXiv’s list category by category and talked about what stood out. A few are highlighted below. Daniel’s Recursive Language Models pick lets a model break up a long prompt and spend more compute on the hard parts. Recursive Language Models Rehaan’s Finetuning with Sampling pick asks how far supervised fine-tuning can go when expert examples are reshaped to be closer to what the model would produce on its own. Finetuning with Sampling Rehaan pairs DFlash , which uses diffusion to draft tokens, with DSpark , which adjusts how much to verify as the server gets busy. DFlash · DSpark Rehaan singles out two looped-transformer papers. Fixed-Point Reasoners explores when to stop looping, and How Much Is One Recurrence Worth? asks how much capacity you gain by reusing a layer. Fixed-Point Reasoners · How Much Is One Recurrence Worth? Lino thought DeepSeek-V4.1-Flash deserved a major version bump, pointing to the causal encoder–decoder and the much smaller KV cache. DeepSeek-V4.1-Flash Lino’s Dead Salmons pick asks whether interpretability methods still find convincing patterns in an untrained network. Mind Viruses asks which ideas stick and spread when agents share memory. The Dead Salmons of AI Interpretability · Mind Viruses swyx highlights Continuous Latent Diffusion Language Model for planning text in a continuous representation. Lino picks Generative Modeling via Drifting , which moves work into training so the generator can sample in one pass. Continuous Latent Diffusion Language Model · Generative Modeling via Drifting Rehaan singles out π₀.₇ for transfer across robot tasks. Lino uses Fast-WAM ’s towel-folding experiment to explain why video helps during training even when the robot skips generating future frames while acting. π₀.₇ · Fast-WAM We close with what the team is building next for people who want to run and track their own experiments. OpenResearch We’ve covered a few of the same papers and benchmarks on the Latent Space pod and at Paper Club . On the pod. Recursive Language Models with coauthor Alex Zhang · Terminal-Bench with creators Alex Shaw and Mike Merrill · ARC-AGI-3 preview with ARC Prize’s Greg Kamradt At Paper Club. Recursive Language Models · Reinforcement Learning via Self-Distillation · Self-Distilled Reasoner in Everything Distillation · DeepSeek-V4 launch discussion 00:00 Cold open 00:22 Welcome, intros & 2026 top picks 02:19 The paper deluge & Top 100 methodology 14:30 Agents, Recursive Language Models & alphaXiv profiles 21:52 Reasoning, self-distillation & Finetuning with Sampling 37:59 Inference, kernel agents & diffusion drafters 49:53 Architectures: looped transformers, mHC & Mamba-3 54:25 Open models: DeepSeek-V4.1-Flash & Xiaomi MiMo-V2.6 59:00 Interpretability & safety: Dead Salmons to Mind Viruses 1:06:25 Diffusion & flow models: Cola DLM & Drifting 1:12:03 Robotics & world models: π₀.₇, Fast-WAM & Dyna 1:20:46 OpenResearch, Society of AI Scientists & wrap",
+      "published_date": "2026-12-06",
+      "tags": [
+        "blog"
+      ],
+      "organization": "",
+      "raw_metadata": {
+        "blog_name": "Latent Space",
+        "blog_url": "https://www.latent.space/"
+      }
+    },
+    "rule_score": 33.0,
+    "rule_reasons": [
+      "🔥 熱門關鍵字: reasoning, reinforcement learning, fine-tuning, mamba, distillation",
+      "⚖️ 來源權重: blog +15"
+    ],
+    "llm_score": 45,
+    "llm_reason": "涵蓋熱門研究主題，但主要是論文選讀，缺乏原創方法與實作細節。",
+    "novelty": 2,
+    "impact": 8,
+    "trending": 16,
+    "practicality": 8,
+    "blog_worthiness": 11
+  },
+  {
+    "item": {
+      "source": "blog",
+      "source_name": "Latent Space",
+      "title": "The Case for AI Systems Engineering",
+      "url": "https://latent.space/p/aisys/",
+      "authors": [
+        "Latent Space"
+      ],
+      "abstract": "Essay form of my keynote for AI Engineer Sydney at NeurIPS 2026 . It’s been 3.5 years since the Rise of the AI Engineer , and, one million AI Engineers later , I confess that I’ve become a bit disillusioned with typical AI Engineering discourse: Software engineering is solved ! Or it’s not ! Try my skill! It’ll change your life! Here’s our new personal agent! It’s done with taste! Introducing our {NEW_MODEL}! The numbers went up! A lot of social-media-driven hyperbole seeking adoption and validation, that nevertheless tracks real progress. At the same time, as Satya noted in our pod , where is the impact? If you’re so much more productive, why isn’t it showing up? While there’s a lot of ”Canadian Girlfriend” AI Productivity theater out there, I will defend that it -IS- showing up - in model labs that have tripled revenue per employee , in agent labs that are growing faster than any startup in history , in tiny teams like Jeff Dean’s new Discovery Loop that are nimble enough to replace git in a day . Great for them, but for the broader world, CFOs can’t show ROI on exploding AI spend , and Goldman Sachs and the Federal Reserve estimate AI lifting GDP by just 0.1% in 2026. The common answer is some kind of hot poteto blame game — “everyone is a product engineer now”, or taste is the bottleneck, understanding is the bottleneck, or ambition is the bottleneck, or, if you’re feeling particularly spicy, “ LLMs and RLHF were a mistake ”. It’s vibes based, which is authentic and truthful, but anecdotal, unscientific, and unserious. I would consider our field a failure if the only thing we do at AIEs is point fingers at {strawman of the day}. Real “engineers” and “architects” think that what we do is sloppy by comparison. You need only look at some awesome engineering stories to remind yourself what the best engineering does: identify and break through constraints. Per Amdahl’s Law , whatever you are currently bottlenecked by is the thing that actually limits how well you can scale and grow. In classic software engineering, you typically pendulum between two “bounds” - at any given point in time you are either CPU bound (processing within your system) or I/O bound (waiting for data transfer in/out of your system). I find a system of “ bounds ” a useful simple mental model for quickly identifying what is holding you back. For AI Engineering, I focused on the question “when I feel that I can’t use AI to do something today, what is the reason?” I sketched out four bounds: Intelligence-bound : Models not smart enough to do a task, regardless of budget. “ Even if I gave it everything it needed, could it figure it out ?” With models now proving Riemann , increasingly untrue A subset of this is open-model-intelligence, which is important for the many customers for whom this is non-negotiable or very very strategic, like agent labs Efficiency-bound : It is too expensive to do a task within a realistic budget Cost can be time OR money (single agent: task cost, multi agent: tokens) Model routing and posttraining open models are a very I considered introducing a “ reliability-bound ” - aka “I don’t use AI because it is not reliable enough” - but this also reduces to an efficiency problem - often you can throw more agents at a problem to increase reliability, which increases cost, and then you can eval/posttrain to make more efficient. Context-bound : agent isn’t given what it needs to do a task under any budget Org-wide: RAG, knowledge graph, context layer Personal: Memory, Continual Learning Throughput-bound : agent isn’t given enough compute/infra to do ALL tasks within a realistic budget If running owned models, this is often a GPU-bound, if using closed models, then you are rate-limit-bound But also memory and CPU sandboxing are infra bounds Usually a multitenant issue, but also burstiness is useful Cerebras, Groq, Etched , Taalas , Jalapeno and other custom asics are solving tok/s throughput bounds In theory if your agent isn’t doing what you want, AI Engineers should be able to track it down to one of these, and use the standard toolkit of solutions to problem solve; or make new solutions. These are four constraints, so I originally called this my “AI Theory of Constraints”… until I researched the real Theory of Constraints. Eliyahu M. Goldratt in his 1984 book titled The Goal introduced an overall process for finding constraints , rather than a strict number of constraints: Identify the system's constraint(s). Decide how to exploit the system's constraint(s). Subordinate everything else to the above decision. Elevate the system's constraint(s). Repeat & prevent inertia (once elevated, the constraint is broken ). He illustrates his concepts through a fictional factory robot automation story, but his Drum-Buffer-Rope story echoes a lot of things that we have heard from larger software factories like Uber’s merge queue problem and our popular Code Review piece: How to Kill the Code Review — Latent Space Human-written code died in 2025. Code reviews will die in 2026. The other useful thing that Goldratt points out is that most constraints in real life aren't physical “ speed of light ” type constraints — they're policy (org charts, batching rules, rituals, role handoffs) constraints, which is often why our engineering advice often veers nontechnical/sociotechnical. Most people think about underutilization problems when it comes to Theory of Constraints, and bottleneck theory does apply there, but there are subtle OVER-utilization problems that create underutilization problems: Little’s Law : If throughput is capped at the bottleneck and AI floods WIP (PRs, prototypes, branches), cycle time doesn’t shrink — it explodes. Kingman’s Formula shows that cycle time grows non-linearly as utilization approaches 100%, multiplied by variance … the exact thing that LLMs give us, particularly on longer and longer horizon tasks. Russell Ackoff distinguished solving a problem inside the existing system from dissolving it by redesigning the system so the constraint ceases to exist. ( \"The righter we do the wrong thing, the wronger we become.\" ) Elon applies ToC’s out of order, but roughly in the 5 steps: and a humans-management version of this is Andy Grove’s High Output Management: While Theory of Constraints introduced basic examples of Buffers and Feedback , the more modern, “world model” version of Theory of Constraints is called Systems Thinking , a field often credited to Donella Meadows , who first wrote Thinking in Systems , the most famous of which are her Twelve Leverage Points : (in increasing order of effectiveness) 12. Constants, parameters, numbers (such as subsidies, taxes, standards). 11. The sizes of buffers and other stabilizing stocks, relative to their flows. 10. The structure of material stocks and flows (such as transport networks, population age structures). 9. The lengths of delays, relative to the rate of system change. 8. The strength of negative feedback loops, relative to the impacts they are trying to correct against. 7. The gain around driving positive feedback loops. 6. The structure of information flows (who does and does not have access to information). 5. The rules of the system (such as incentives, punishments, constraints). 4. The power to add, change, evolve, or self-organize system structure. 3. The goals of the system. 2. The mindset or paradigm out of which the system — its goals, structure, rules, delays, parameters — arises. 1. The power to transcend paradigms.",
+      "published_date": "2026-12-06",
+      "tags": [
+        "blog"
+      ],
+      "organization": "",
+      "raw_metadata": {
+        "blog_name": "Latent Space",
+        "blog_url": "https://www.latent.space/"
+      }
+    },
+    "rule_score": 33.0,
+    "rule_reasons": [
+      "🔥 熱門關鍵字: agent, multi-agent, rlhf, world model, rag",
+      "⚖️ 來源權重: blog +15"
+    ],
+    "llm_score": 37,
+    "llm_reason": "切中 AI 生產力與投資回報落差，但摘要未呈現具體技術方法。",
+    "novelty": 4,
+    "impact": 7,
+    "trending": 12,
+    "practicality": 4,
+    "blog_worthiness": 10
+  },
+  {
+    "item": {
+      "source": "hackernews",
+      "source_name": "Hacker News",
+      "title": "OpenSSH adds support for composite ML-DSA 87 / ECDSA p384",
+      "url": "https://github.com/openssh/openssh-portable/commit/fc6f265302adcbf88c5b4273e9cc9f4e5f81ab94",
+      "authors": [
+        "weeha"
+      ],
+      "abstract": "File tree Expand file tree Collapse file tree Open diff view settings Filter options Makefile.in authfd.c authfile.c libcrux-mlkem-mldsa.c pathnames.h readconf.c servconf.c ssh-add.c ssh-keygen.c ssh-keyscan.c ssh-keysign.c ssh-mldsa-eddsa.c ssh.c sshconnect.c sshd-auth.c sshd-session.c sshd.c sshkey.c sshkey.h Expand file tree Collapse file tree Open diff view settings Collapse file ‎ Makefile.in ‎ Copy file name to clipboard Expand all lines: Makefile.in + 1 - 1 Lines changed: 1 addition & 1 deletion Original file line number Diff line number Diff line change @@ -102,7 +102,7 @@ LIBSSH_OBJS=${LIBOPENSSH_OBJS} \\ 102 102 smult_curve25519_ref.o \\ 103 103 poly1305.o chacha.o cipher-chachapoly.o cipher-chachapoly-libcrypto.o \\ 104 104 ssh-ed25519.o digest-openssl.o digest-libc.o \\ 105 - libcrux-mlkem-mldsa.o ssh-mldsa-eddsa.o \\ 105 + libcrux-mlkem-mldsa.o ssh-mldsa-eddsa.o ssh-mldsa-ecdsa.o \\ 106 106 hmac.o ed25519.o ed25519-openssl.o \\ 107 107 kex.o kex-names.o kexdh.o kexgex.o kexecdh.o kexc25519.o \\ 108 108 kexgexc.o kexgexs.o kexmlkem768ecdh.o \\ Collapse file ‎ authfd.c ‎ Copy file name to clipboard Expand all lines: authfd.c + 3 - 1 Lines changed: 3 additions & 1 deletion Original file line number Diff line number Diff line change @@ -1,4 +1,4 @@ 1 - /* $OpenBSD: authfd.c,v 1. 144 2026/ 06/29 08:57:06 djm Exp $ */ 1 + /* $OpenBSD: authfd.c,v 1. 145 2026/ 12/05 00:42:45 djm Exp $ */ 2 2 /* 3 3 * Author: Tatu Ylonen <ylo@cs.hut.fi> 4 4 * Copyright (c) 1995 Tatu Ylonen <ylo@cs.hut.fi>, Espoo, Finland @@ -610,6 +610,8 @@ ssh_add_identity_constrained(int sock, struct sshkey *key, 610 610 case KEY_ED25519_CERT : 611 611 case KEY_MLDSA44_ED25519 : 612 612 case KEY_MLDSA44_ED25519_CERT : 613 + case KEY_MLDSA87_P384 : 614 + case KEY_MLDSA87_P384_CERT : 613 615 case KEY_ED25519_SK : 614 616 case KEY_ED25519_SK_CERT : 615 617 type = constrained ? Collapse file ‎ authfile.c ‎ Copy file name to clipboard Expand all lines: authfile.c + 2 - 1 Lines changed: 2 additions & 1 deletion Original file line number Diff line number Diff line change @@ -1,4 +1,4 @@ 1 - /* $OpenBSD: authfile.c,v 1. 152 2026/ 07/07 04:04:16 djm Exp $ */ 1 + /* $OpenBSD: authfile.c,v 1. 153 2026/ 12/05 00:42:45 djm Exp $ */ 2 2 /* 3 3 * Copyright (c) 2000, 2013 Markus Friedl. All rights reserved. 4 4 * @@ -328,6 +328,7 @@ sshkey_load_private_cert(int type, const char *filename, const char *passphrase, 328 328 #endif /* WITH_OPENSSL */ 329 329 case KEY_ED25519 : 330 330 case KEY_MLDSA44_ED25519 : 331 + case KEY_MLDSA87_P384 : 331 332 case KEY_UNSPEC : 332 333 break ; 333 334 default : Collapse file ‎ libcrux-mlkem-mldsa.c ‎ Copy file name to clipboard Expand all lines: libcrux-mlkem-mldsa.c + 1 - 3 Lines changed: 1 addition & 3 deletions Original file line number Diff line number Diff line change @@ -1,4 +1,4 @@ 1 - /* $OpenBSD: libcrux-mlkem-mldsa.c,v 1. 1 2026/ 06/14 03:59:34 djm Exp $ */ 1 + /* $OpenBSD: libcrux-mlkem-mldsa.c,v 1. 2 2026/ 12/05 00:42:45 djm Exp $ */ 2 2 /* 3 3 * Copyright (c) 2026 Damien Miller <djm@mindrot.org> 4 4 * @@ -316,7 +316,6 @@ crypto_sign_mldsa65_verify(const uint8_t sig[MLDSA65_SIGBYTES], 316 316 317 317 /* ML-DSA 87 */ 318 318 319 - #if 0 320 319 int 321 320 crypto_sign_mldsa87_keypair ( uint8_t pk [ MLDSA87_PUBLICKEYBYTES ], 322 321 uint8_t sk [ MLDSA87_SECRETKEYBYTES ]) @@ -410,7 +409,6 @@ crypto_sign_mldsa87_verify(const uint8_t sig[MLDSA87_SIGBYTES], 410 409 411 410 return ( res . tag == LIBCRUX_RESULT_OK ) ? 0 : -1 ; 412 411 } 413 - #endif 414 412 415 413 void 416 414 sha3_256 ( uint8_t digest [ 32 ], const uint8_t * data , size_t len ) Collapse file ‎ pathnames.h ‎ Copy file name to clipboard Expand all lines: pathnames.h + 3 - 1 Lines changed: 3 additions & 1 deletion Original file line number Diff line number Diff line change @@ -1,4 +1,4 @@ 1 - /* $OpenBSD: pathnames.h,v 1. 38 2026/ 09/16 00: 25:50 djm Exp $ */ 1 + /* $OpenBSD: pathnames.h,v 1. 39 2026/ 12/05 00: 42:45 djm Exp $ */ 2 2 3 3 /* 4 4 * Author: Tatu Ylonen <ylo@cs.hut.fi> @@ -40,6 +40,7 @@ 40 40 #define _PATH_HOST_RSA_KEY_FILE SSHDIR \"/ssh_host_rsa_key\" 41 41 #define _PATH_HOST_ED25519_KEY_FILE SSHDIR \"/ssh_host_ed25519_key\" 42 42 #define _PATH_HOST_MLDSA44_ED25519_KEY_FILE SSHDIR \"/ssh_host_mldsa44_ed25519_key\" 43 + #define _PATH_HOST_MLDSA87_P384_KEY_FILE SSHDIR \"/ssh_host_mldsa87_p384_key\" 43 44 #define _PATH_DH_MODULI SSHDIR \"/moduli\" 44 45 45 46 #ifndef _PATH_SSH_PROGRAM @@ -95,6 +96,7 @@ 95 96 #define _PATH_SSH_CLIENT_ID_ECDSA_SK _PATH_SSH_USER_DIR \"/id_ecdsa_sk\" 96 97 #define _PATH_SSH_CLIENT_ID_ED25519_SK _PATH_SSH_USER_DIR \"/id_ed25519_sk\" 97 98 #define _PATH_SSH_CLIENT_ID_MLDSA44_ED25519 _PATH_SSH_USER_DIR \"/id_mldsa44_ed25519\" 99 + #define _PATH_SSH_CLIENT_ID_MLDSA87_P384 _PATH_SSH_USER_DIR \"/id_mldsa87_p384\" 98 100 99 101 /* 100 102 * Configuration file in user's home directory. This file need not be Collapse file ‎ readconf.c ‎ Copy file name to clipboard Expand all lines: readconf.c + 3 - 1 Lines changed: 3 additions & 1 deletion Original file line number Diff line number Diff line change @@ -1,4 +1,4 @@ 1 - /* $OpenBSD: readconf.c,v 1. 427 2026/12/ 01 10:14:02 djm Exp $ */ 1 + /* $OpenBSD: readconf.c,v 1. 428 2026/12/ 05 00:42:45 djm Exp $ */ 2 2 /* 3 3 * Author: Tatu Ylonen <ylo@cs.hut.fi> 4 4 * Copyright (c) 1995 Tatu Ylonen <ylo@cs.hut.fi>, Espoo, Finland @@ -2994,6 +2994,8 @@ fill_default_options(Options * options) 2994 2994 _PATH_SSH_CLIENT_ID_ED25519_SK , 0 ); 2995 2995 add_identity_file ( options , \"~/\" , 2996 2996 _PATH_SSH_CLIENT_ID_MLDSA44_ED25519 , 0 ); 2997 + add_identity_file ( options , \"~/\" , 2998 + _PATH_SSH_CLIENT_ID_MLDSA87_P384 , 0 ); 2997 2999 } 2998 3000 if ( options -> escape_char == -1 ) 2999 3001 options -> escape_char = '~' ; Collapse file ‎ servconf.c ‎ Copy file name to clipboard Expand all lines: servconf.c + 3 - 1 Lines changed: 3 additions & 1 deletion Original file line number Diff line number Diff line change @@ -1,4 +1,4 @@ 1 - /* $OpenBSD: servconf.c,v 1. 463 2026/ 11/29 10:26:05 djm Exp $ */ 1 + /* $OpenBSD: servconf.c,v 1. 464 2026/ 12/05 00:42:45 djm Exp $ */ 2 2 /* 3 3 * Copyright (c) 1995 Tatu Ylonen <ylo@cs.hut.fi>, Espoo, Finland 4 4 * All rights reserved @@ -334,6 +334,8 @@ fill_default_server_options(ServerOptions *options) 334 334 _PATH_HOST_ED25519_KEY_FILE , 0 ); 335 335 servconf_add_hostkey ( \"[default]\" , 0 , options , 336 336 _PATH_HOST_MLDSA44_ED25519_KEY_FILE , 0 ); 337 + servconf_add_hostkey ( \"[default]\" , 0 , options , 338 + _PATH_HOST_MLDSA87_P384_KEY_FILE , 0 ); 337 339 } 338 340 /* No certificates by default */ 339 341 if ( options -> num_ports == 0 ) Collapse file ‎ ssh-add.c ‎ Copy file name to clipboard Expand all lines: ssh-add.c + 4 - 1 Lines changed: 4 additions & 1 deletion Original file line number Diff line number Diff line change @@ -1,4 +1,4 @@ 1 - /* $OpenBSD: ssh-add.c,v 1. 192 2026/ 10/29 22:53:23 djm Exp $ */ 1 + /* $OpenBSD: ssh-add.c,v 1. 193 2026/ 12/05 00:42:45 djm Exp $ */ 2 2 /* 3 3 * Author: Tatu Ylonen <ylo@cs.hut.fi> 4 4 * Copyright (c) 1995 Tatu Ylonen <ylo@cs.hut.fi>, Espoo, Finland @@ -86,6 +86,9 @@ static char *default_files[] = { 86 86 _PATH_SSH_CLIENT_ID_ED25519 , 87 87 _PATH_SSH_CLIENT_ID_ED25519_SK , 88 88 _PATH_SSH_CLIENT_ID_MLDSA44_ED25519 , 89 + #ifdef WITH_OPENSSL 90 + _PATH_SSH_CLIENT_ID_MLDSA87_P384 , 91 + #endif /* WITH_OPENSSL */ 89 92 NULL 90 93 }; 91 94 Collapse file ‎ ssh-keygen.c ‎ Copy file name to clipboard Expand all lines: ssh-keygen.c + 11 - 3 Lines changed: 11 additions & 3 deletions Original file line number Diff line number Diff line change @@ -1,4 +1,4 @@ 1 - /* $OpenBSD: ssh-keygen.c,v 1. 513 2026/12/ 03 08:40:32 djm Exp $ */ 1 + /* $OpenBSD: ssh-keygen.c,v 1. 514 2026/12/ 05 00:42:45 djm Exp $ */ 2 2 /* 3 3 * Author: Tatu Ylonen <ylo@cs.hut.fi> 4 4 * Copyright (c) 1994 Tatu Ylonen <ylo@cs.hut.\n\n(403 points, 152 comments on Hacker News)",
+      "published_date": "2026-12-06",
+      "tags": [
+        "hackernews"
+      ],
+      "organization": "",
+      "raw_metadata": {
+        "points": 403,
+        "num_comments": 152,
+        "hn_url": "https://news.ycombinator.com/item?id=50781297",
+        "object_id": "50781297"
+      }
+    },
+    "rule_score": 21.0,
+    "rule_reasons": [
+      "🔥 HN 爆紅: 403 points"
+    ],
+    "llm_score": 48,
+    "llm_reason": "現有混合簽章的 OpenSSH 實作具資安價值，但與 GenAI 關聯有限。",
+    "novelty": 4,
+    "impact": 11,
+    "trending": 15,
+    "practicality": 12,
+    "blog_worthiness": 6
+  },
+  {
+    "item": {
+      "source": "rss",
+      "source_name": "Recode China AI",
+      "title": "🗞️DeepSeek Pulls Safety Report, MiniMax’s M4, and Chinese Companies Pivot to Domestic Chips",
+      "url": "https://www.recodechinaai.com/p/deepseek-draws-safety-red-lines-minimaxs",
+      "authors": [
+        "Tony Peng"
+      ],
+      "abstract": "China AI Weekly Digest summarizes the week’s big news, model updates, compute, policy, products, and research, drawn from the China AI Index newsfeed . The digest is (mostly) compiled and drafted by an AI agent using credible news outlets; I fact-check and edit it. Read to the end for “One to Watch” as this week’s pick. DeepSeek established safety thresholds for future open-weight releases. The Chinese AI lab published its Systemic Risk Management Policy on December 3, establishing conditions under which it could withhold model weights. The framework addresses four risk categories: cyberattacks, chemical and biological threats, harmful manipulation, and autonomous loss of control. Models reaching or exceeding frontier capabilities in designated risk areas would require additional safety assessments before their weights could be released. DeepSeek distinguishes between downloadable weights and hosted services, applying separate risk-management processes to each distribution channel. The company maintains its commitment to releasing open-weight models subject to these safeguards. However, within roughly 26 hours of its release, the company has retracted the policy from its website for unknown reasons. ( Reuters / WSJ ) MiniMax launches its 2.74-trillion-parameter flagship M4. Released on December 3, MiniMax M4 activates 66 billion parameters per token and supports native multimodality and a one-million-token context window. Its architecture combines sparse attention with an inference system that offloads key-value caches to SSDs, reducing dependence on scarce high-bandwidth memory (HBM). MiniMax reported leading domestic open-weight competitors on 27 of 30 evaluations spanning coding, scientific research, engineering, and agent capabilities. API pricing starts at RMB5 per million input tokens and RMB20 per million output tokens, with downloadable weights announced for a subsequent release. MiniMax shares closed 17.19% higher on December 4 after rising as much as 48%. ( MiniMax / 財新 ) China’s largest technology companies reportedly redirect Nvidia budgets toward domestic chips. Tencent, Alibaba and ByteDance are reallocating portions of their 2027 spending plans for Nvidia chips and computing services following Washington’s restrictions on remote access to advanced American accelerators, Reuters reported on December 2. Tencent had originally budgeted at least RMB30 billion (US$4.2 billion) for Nvidia chips next year, according to one source. Huawei is expected to remain Tencent’s largest domestic chip supplier. The restrictions also affect Chinese chip designers’ access to overseas manufacturers, including TSMC and Samsung, complicating the expansion of alternative accelerator supplies. ( Reuters ) Alibaba released the first downloadable mid-sized Qwen4 model, while StepFun and China Telecom introduced models with hundreds of billions of parameters and relatively small active parameter counts. Alibaba released Qwen4-35B-A3B under Apache 2.0 on December 4. The multimodal MoE model contains approximately 35 billion main parameters, 3.8 billion active parameters per token and an additional 20.5 billion per-layer n-gram embedding parameters. It supports text, image and video inputs and a one-million-token context window. ( Hugging Face / GitHub ) StepFun launched Step 5, a 600-billion-parameter MoE flagship with 27 billion active parameters and a one-million-token context window. Designed for extended agent tasks, the model scored 40 on Artificial Analysis’s Intelligence Index. API pricing is US$1 per million input tokens and US$2.70 per million output tokens. Downloadable weights were not yet available. ( Neural Brew / 財新 ) China Telecom formally launched Xing4.1-Preview on December 4, following an earlier release of its weights. The 285-billion-parameter MoE model activates 17 billion parameters per token and was trained using 8,192 Huawei Ascend 910C accelerators and Huawei’s MindSpore framework. It supports a one-million-token context window. ( IT之家 / 通訊世界網 ) Shanghai Innovation Institute released Nex N3-266B-Base on December 2. Developed by a student research team and pretrained from scratch, the open-weight model has 266 billion total parameters, 13 billion active parameters and a one-million-token context window. Its developers evaluated it on six agent benchmarks covering software engineering, cybersecurity, GPU kernel optimization and workplace automation. ( 上海創智學院 ) Fish Audio released S3 Pro for text-to-speech and Transcribe Stream 2 for real-time speech recognition. S3 Pro costs US$15 per million UTF-8 bytes. Transcribe Stream 2 incorporates model-based conversational turn detection and costs US$0.12 per session hour through December 31, rising to US$0.26 in January. ( Fish Audio TTS / Fish Audio STT ) DeepSeek disclosed production inference metrics for Huawei accelerators, providing a more concrete basis for evaluating the commercial viability of domestic computing hardware. DeepSeek released production-grade inference code for Huawei Ascend chips through its DeepInfer framework under Apache 2.0. Running DeepSeek-V4.1-Flash on Ascend 950DT hardware, the company reported a median time to first token of 277 milliseconds, a decoding speed of 138 tokens per second and hourly revenue of approximately RMB118 per accelerator at off-peak pricing. The revenue figure is not a measure of profitability. ( Caixin Global / GitHub ) Physical AI attracted new financing across three layers of the robotics supply chain: complete robot systems, training data and dexterous hands. AgiBot reportedly completed a financing round worth several billion yuan at a valuation exceeding RMB60 billion (US$8 billion). Investors include China’s national AI investment fund, Guotai Haitong, Thailand’s Charoen Pokphand Group, Fosun and medical-device manufacturer Yuwell. The financing comes as the Shanghai-based robotics company prepares for a Hong Kong listing. ( 信報 / MEKAWIRE ) RhOS, a physical AI startup originating from Shanghai Jiao Tong University, raised several hundred million yuan across angel and pre-Series A rounds led by Ant Group and Vision Plus Capital, respectively. The company develops physical-world training data and causal reasoning technologies. It claims its data production costs are more than 30% below industry levels. ( 36氪 ) Dexterous-hand developer Tsensei completed its third financing round since its founding in May 2026, bringing cumulative funding to several hundred million yuan. Investors include Shunwei Capital, GSR Ventures and Zhongguancun Capital. Its five-finger T1 robotic hand uses a proprietary direct-drive mechanism, has entered small-batch delivery and is scheduled for a global launch at CES in January 2027. ( 財聯社 ) Beijing extended export licensing requirements to certain robotics technologies, while Washington moved toward additional restrictions on advanced semiconductor sales to China. China’s Ministry of Commerce and customs administration announced export controls on certain legged robots, integrated robotic joints, associated software and technologies, effective December 29. The measures cover specified dual-use equipment rather than all robotic exports. Reuters reported that Unitree’s B2 industrial quadruped exceeds the speed threshold specified in the new controls. ( Reuters / State Council Information Office ) U.S. Senate Banking Committee Chairman Tim Scott approved the inclusion of additional China-focused semiconductor restrictions in the National Defense Authorization Act, Bloomberg reported on December 4. The measures target Nvidia’s AI accelerators and ASML’s semiconductor manufacturing equipment. The proposed restrictions still require final legislative approval. ( Bloomberg ) China’s Ministry of Industry and Information Technology published a list of 16 newly designated national advanced manufacturing clusters on December 4.",
+      "published_date": "2026-12-06",
+      "tags": [],
+      "organization": "",
+      "raw_metadata": {
+        "feed_name": "Recode China AI",
+        "feed_url": "https://www.recodechinaai.com/feed"
+      }
+    },
+    "rule_score": 33.0,
+    "rule_reasons": [
+      "🔥 熱門關鍵字: agent, reasoning, moe, multimodal, safety",
+      "⚖️ 來源權重: rss +15"
+    ],
+    "llm_score": 33,
+    "llm_reason": "週報涵蓋開源安全與模型動態，但缺乏可評估的技術細節。",
+    "novelty": 3,
+    "impact": 8,
+    "trending": 12,
+    "practicality": 3,
+    "blog_worthiness": 7
+  },
+  {
+    "item": {
+      "source": "hackernews",
+      "source_name": "Hacker News",
+      "title": "Anthropic is not living up to its ideals",
+      "url": "https://www.lesswrong.com/posts/Drj97tmuiWF3e9Xya/anthropic-is-not-living-up-to-its-ideals",
+      "authors": [
+        "eatitraw"
+      ],
+      "abstract": "I wrote a substack article about how Anthropic is not behaving sensibly according to the worldview expressed by its leaders; about how Anthropic comms is slimy; and about what it might look like if they were living up to their own ideals. It includes embedded video clips to drive the point home, and I don't know how to add those here, so I'll mostly leave this as a linkpost. Below are some excerpts around the main arguments: Leaders of AI companies regularly acknowledge a sizable chance that superintelligent machines would destroy humanity. Their excuse for pursuing it anyway is that while they can’t stop the train , they can race more safely than the competition . Is it moral to build a technology that threatens everyone’s life, if you think you can do the job safer than the competition? Does it change the moral equation if you get paid billions of dollars along the way? I don’t have a confident answer about what the right thing to do is under these dire circumstances. But I am confident of this: if you wish to take the responsibility of building superintelligence onto your own shoulders, it comes with an even greater responsibility to do everything in your power to change the circumstances. [...] When asked by Anderson Cooper in September, “Do you earnestly believe that AI could kill all humans?”, Dario changed the topic to insisting that Jacob Coxon (who had recently resigned) wasn’t primarily expressing concerns about Dario’s organization (a claim disavowed by Coxon almost immediately). The closest Dario comes to answering Anderson’s question is to claim that the “chance that things go wrong” is “not all that high”, which seems to fly in the face of Dario’s statements elsewhere . [...] Imagine that, when Anderson Cooper asked “Do you earnestly believe that AI could kill all humans?”, Dario answered: Yes. Yes, I’ve been trying to raise the alarm about this for a decade, and I’m relieved that people are finally listening. I think that AI could bring some great benefits if we navigate it well, but if we navigate it poorly then it really does risk killing every human on the planet. I feel like we’re kind of trapped in a race here, where we at Anthropic think we can do it more safely than our other competitors, both domestic and abroad. But it’s an insane race, because we’re taking on an incredible amount of risk. We’re taking on far, far more risk than NASA takes on for a crewed shuttle flight, except instead of risking seven volunteers, we’re risking the entirety of humanity. [...] Here’s Dario’s testimony to congress on existential risks: However, the abstract and distant nature of long-term risks makes them hard to approach from a policy perspective: our view is that it may be best to approach them indirectly by addressing more imminent risks that serve as practice for them. This was about three years ago. Maybe he thought that the risks were long-term and distant in 2023? Nope! Fourteen days later, he told the podcaster Dwarkesh that the risk might be as little as 2-3 years away, adding: [T]here will be powerful models; they will be agentic; we’re getting towards them. If such a model wanted to wreak havoc and destroy humanity or whatever I think we have basically no ability to stop it. [...] This is not what it would look like if the companies were actually trying to stop the reckless race. [...] What would it look like, if they were actually trying? Occasionally, I find myself in conversation with someone in a leadership position at a frontier AI company. Sometimes, when I express that I think they’re shirking their responsibilities, they ask what I think they could do. Here’s a list based on the one I was sending around to the labs this summer (updated lightly in wake of recent events): Improve safety and security practices: Clearly, loudly, and publicly state what would cause you to halt AI R&D. Release as much information to the public as possible, so that there is full transparency about how fast the field is developing, and about how well AI alignment is going. Make detailed, concrete, candid plans for aligning superintelligence and make them public, or make it clear that there is no plan. Run pause/pacing drills . Communicate the danger more loudly and clearly: Create a communications team at your organization that honestly communicates with the public. It should be one of the higher priorities of your organization to have a full-time team clearly stating things like, “The dangers look drastically higher than any engineer would accept on a bridge, or than NASA would accept on a crewed rocket launch. This is really bad, because it threatens all of civilization.” Treat cases like Coxon’s resignation as an opportunity to alert the world to the grave nature of the stakes. Strongly encourage your employees to speak up about their actual views incessantly. Give employees extensive leeway to appear on podcasts to talk about how crazy it is that the world is rolling the dice with all of our lives. If you wouldn’t push a button to cripple a large fraction of the scientific community’s ability to have an honest public discussion here, then don’t push that button for your own employees. Create a prominent website banner warning the public. If you think you’re building machines that threaten the lives of your family and your world, you should be at least as loud and disruptive about this as Wikipedia is willing to be with a routine fundraiser. To do anything less sends a strong signal that you aren’t earnest about any of your talk of risk, that it isn’t truly urgent or worth even minor costs/distractions to your users, that recent AI progress is business-as-usual, etc. Signal boost the worries of your researchers , and make it clear that to a significant extent we’re flying blind and rolling the dice with humanity’s future. If Evan Hubinger or Jan Leike or Paul Christiano or roon are saying things that would shock policymakers to their core, then the CEO should also be saying those exact same things. If the CEO disagrees with the many researchers who think we may be about to lose the future, then he should at least give these views top billing in quotation marks , and say why he disagrees. Make a candid press statement , saying “This is the most dangerous thing humanity has ever done; the world should be going far more slowly; we wish we didn’t have to race, and we feel trapped. An international moratorium is warranted on a timescale of weeks , not years.” Candidly brief Congress in public , begging for an urgent US-China deal to halt the race. Tour other countries to raise an alarm. This should include costly stunts like getting on your knees and begging the UN to do something about the problem urgently, saying this is an ongoing emergency, or other things that break people out of the sense that this is all business as usual. Be loud and candid about the fact that you weren’t being fully candid previously: Acknowledge and apologize for your company’s past pattern of softpedaling the risk, and publicly commit to doing otherwise going forward. When a massive pattern of misleading statements over the years is never acknowledged, it becomes harder to believe that an organization has turned over a new leaf. Provide a long list of the many concrete missteps, such as this one (where the new Anthropic Institute created to “advance the public conversation about AI” said that AI “may also create new challenges, including abrupt economic changes and broad societal impacts”, which is a funny way of acknowledging that leadership thinks AI could extinguish humanity) or this one (where discussion of AI risk was turned into a literal ad for Claude). Emphasize the sharpness of the change , if you can do so honestly. Communicate that you’re coming clean, to the extent that you really are and to the extent that that’s possible.\n\n(397 points, 282 comments on Hacker News)",
+      "published_date": "2026-12-06",
+      "tags": [
+        "hackernews"
+      ],
+      "organization": "",
+      "raw_metadata": {
+        "points": 397,
+        "num_comments": 282,
+        "hn_url": "https://news.ycombinator.com/item?id=50777628",
+        "object_id": "50777628"
+      }
+    },
+    "rule_score": 36.0,
+    "rule_reasons": [
+      "🔥 熱門關鍵字: agentic, alignment, safety",
+      "🔥 HN 爆紅: 397 points"
+    ],
+    "llm_score": 27,
+    "llm_reason": "AI 安全倫理爭議受關注，但主要為評論，缺乏技術方法與可操作方案。",
+    "novelty": 1,
+    "impact": 4,
+    "trending": 17,
+    "practicality": 1,
+    "blog_worthiness": 4
+  },
+  {
+    "item": {
+      "source": "hackernews",
+      "source_name": "Hacker News",
+      "title": "I gave Claude a $100 drone and some instructions",
+      "url": "https://oleksgorpynich.com/blog/claude-drone",
+      "authors": [
+        "oleksg"
+      ],
+      "abstract": "Oleksandr Gorpynich · Writing I gave Claude a $100 drone and some instructions 05 Dec 2026 Small prelude I think a very obvious first instinct to these sorts of ideas is fear. Of course, there is huge potential for misuse. However, I don’t think we should let this fear blind us to the alternatives. Actually, I find this largely prevalent in AI discourse today. People do everything they can to drive fear into you, without really showing you how good things can get. Anyways, this is obviously a rudimentary project, more of a simple “proof of concept”, but I do think autonomous drones can have tremendous use cases in our society that should be thought about. The first that readily come to mind are autonomous and highly competent search and rescue missions, especially during disaster recovery - think hurricanes, tsunamis, etc. Tiny drones flying low over the ground can scan rubble, enter buildings, and do many things that are hard to do. Another is obviously autonomous delivery systems, which are actively being explored by startups today (see https://www.zipline.com ). Irrigation also comes to mind. Farming in general seems to have some quite useful applications (see https://www.ycombinator.com/companies/brumby ). A larger pattern can be gleaned from this. Specifically, I believe there is a lot of dangerous and tireless work that humans should not be doing , and that bipedal robots or grounded systems cannot do well either, and this work should and will be done by autonomous drones. And for this, these drones need a sort of Aerial Intelligence , as opposed to “physical” intelligence. Just as self-driving cars reason over the highway, and bipedal robots reason over the ground they stand on, drones could reason over all that is above. The bitter lesson tells us that a general-purpose robotics model will cover drones the same way it covers everything else, so “aerial intelligence” is just a subset of physical AI, which will get eaten along with everything else. I think that’s true in theory (and this post is actually some evidence for general intelligence being useful for this problem!). In practice, however, drones have two constraints that make deployment much harder and force them to be more specialized: Real-time control. Drones are fast and need to make fast decisions. You cannot afford seconds to think. Most decisions must be made at millisecond latency. Size, weight, and power (SWaP). The model must be small enough to at least in part run on the edge (due to the above). Putting chips on drones is harder than on grounded robots as flight time really matters. Set-up The drone. A Ryze Tello. It has a forward camera and a downward height sensor. That’s it. No obstacle sensing. The drone is its own Wi-Fi access point that can receive commands. Everything is plain UDP on three ports: Commands go to port 8889 as basic strings, such as takeoff, forward 50 or cw 90. The drone answers ok or error. Telemetry arrives on port 8890 at a rate of 10 times/second. We get height, heading, battery, and temperature. Video arrives on port 11111 as 960×720 H.264, at 30 frames per second. Claude does not process all 30 frames. The latest frame available is used for any “decision”. A status query takes 51 ms there and back. “Moves” are never retried, as they’re not idempotent (things tend to not be in the real world) The control code is a small Python module over basically raw UDP sockets. The video receiver is a C program that decodes the stream with FFmpeg and keeps the newest frame as a JPEG. Decoding a frame takes about 0.5 ms on an M3 Pro. Not quick, but not the bottleneck, as you’ll see below. The harness. Claude never actually sends any commands itself. It has some tool calls, and the harness decides whether things are “safe”. Its parts: A depth model (Depth Anything V2) turns every camera picture into distances in metres. It takes about 0.1s to process a picture on the Mac. A collision guard uses those distances. It refuses any move that would end closer than 0.35 m to something it has seen (this number achieved through some testing) A matcher grades frames, so Claude can’t cheat and claim it’s done. Every step is logged. This was super helpful during the debugging phase and allowed Claude to sort of “learn” how to write the harness in a loop. Here is essentially the whole control loop. Latencies One loop from video to decision. About 0.5 s for the picture, 0.1 s for the depth model, and 5.6 s for Claude, so a little over 6 s from frame to decision, then 2 to 3 s for the drone to carry it out. A step takes about 9 s in total. The model’s thinking time is most of it. Obviously, this would be the thing to really focus on as far as improvements go. The prompt. This was the task given to Claude Somewhere in this room a picture hangs on a wall; you are shown it below as the reference. Take off, look around and move until it is centred in the camera picture, then finish with outcome found. Stay in the air. Along with some instructions on what it’s doing, what tool calls it has, etc… The prompt is short on purpose. I wanted to see what Claude can do mostly by itself. As far as the environment looks, this is it. Claude does not have access to this. Results: I think this is super cool, and I think it’s a first step, showing that frontier models today could probably do something like this. As you push it, the first obvious step is to get latency down. Either try a specialized provider or build your own specialized model. Then, perhaps you can do local inference either on the hub (in this case, my M3 Mac) or the drone itself. For larger drones, you can do inference on something like a Jetson. I’m going to try to push this further. If any is interesting to you, message me on X or email. https://x.com/gorpcorpceo oleksandr.gorpynich@gmail.com\n\n(318 points, 119 comments on Hacker News)",
+      "published_date": "2026-12-06",
+      "tags": [
+        "hackernews"
+      ],
+      "organization": "",
+      "raw_metadata": {
+        "points": 318,
+        "num_comments": 119,
+        "hn_url": "https://news.ycombinator.com/item?id=50778976",
+        "object_id": "50778976"
+      }
+    },
+    "rule_score": 21.0,
+    "rule_reasons": [
+      "🔥 HN 爆紅: 318 points"
+    ],
+    "llm_score": 36,
+    "llm_reason": "低成本無人機概念驗證具話題性，但摘要缺乏實作與技術細節。",
+    "novelty": 3,
+    "impact": 4,
+    "trending": 18,
+    "practicality": 4,
+    "blog_worthiness": 7
+  },
+  {
+    "item": {
+      "source": "rss",
+      "source_name": "The Verge AI",
+      "title": "Apple could build an App Store for AI agents",
+      "url": "https://www.theverge.com/ai-artificial-intelligence/1051081/apple-ai-agent-app-store",
+      "authors": [
+        "Terrence O’Brien"
+      ],
+      "abstract": "AI News Tech Apple could build an App Store for AI agents Bloomberg’s Mark Gurman says Apple is embracing a ‘legacy approach to software’ Bloomberg’s Mark Gurman says Apple is embracing a ‘legacy approach to software’ by Terrence O'Brien Dec 6, 2026, 7:11 PM UTC Photo: David Imel / The Verge Terrence O'Brien is the Verge’s weekend editor. He’s covered the tech industry for over 18 years and knows a thing or two about synths. We know Apple is racing to turn Siri into a fully agentic AI chatbot and is working to integrate it with third-party services. There had been speculation that those third-party extensions could get their own section of the App Store. But the latest from Bloomberg’s Mark Gurman suggests the company might go further, essentially bundling an app with its own AI agent that Siri could hook into. This would let Apple update its model for the AI age without fully abandoning the App Store model that has been so successful for it. But Gurman suggests that might not be enough to help the company catch up, calling it a “legacy approach to software.” He says the HomeView is a perfect example of how the company is failing to be forward-thinking enough: The HomeView would be considerably more interesting if it were built around AI agents, serving as an autonomous household manager capable of proactively providing users with relevant information throughout the day and getting things done on their behalf, in part by sensing what’s happening around it. Instead, the HomeView’s operating system is a mashup of iOS, tvOS and CarPlay, complete with a home screen grid of apps, widgets and iPhone-like touch app interfaces. Follow topics and authors from this story to see more like this in your personalized homepage feed and to receive email updates. Terrence O'Brien AI Apple Apple Rumors News Tech",
+      "published_date": "2026-12-06",
+      "tags": [
+        "AI",
+        "Apple",
+        "Apple Rumors",
+        "News",
+        "Tech"
+      ],
+      "organization": "",
+      "raw_metadata": {
+        "feed_name": "The Verge AI",
+        "feed_url": "https://www.theverge.com/rss/ai-artificial-intelligence/index.xml"
+      }
+    },
+    "rule_score": 28.0,
+    "rule_reasons": [
+      "🔥 熱門關鍵字: agent, agentic",
+      "⚖️ 來源權重: rss +15"
+    ],
+    "llm_score": 26,
+    "llm_reason": "聚焦蘋果 Agent 生態傳聞，但缺乏技術細節與落地方案。",
+    "novelty": 3,
+    "impact": 5,
+    "trending": 13,
+    "practicality": 1,
+    "blog_worthiness": 4
+  },
+  {
+    "item": {
+      "source": "rss",
+      "source_name": "TechCrunch AI",
+      "title": "Vibe-coding startup Anything shuts down its AI app builder a year after reaching $100M valuation",
+      "url": "https://techcrunch.com/2026/12/06/vibe-coding-startup-anything-shuts-down-its-ai-app-builder-a-year-after-reaching-100m-valuation/",
+      "authors": [
+        "Jagmeet Singh"
+      ],
+      "abstract": "Anything , a San Francisco-based vibe-coding startup, is shutting down its AI-powered app builder just over a year after raising funding at a $100 million valuation . The startup notified users of the shutdown in an email over the weekend. In a notice on its website, it also said it will disable its app editor on December 11 and discontinue hosting services on January 4, 2027, taking apps running on the platform offline. Users will have until March 4 to export or migrate their projects before their code, databases, and other assets are permanently deleted, the startup said. On its website, Anything is recommending that users migrate their apps to rival vibe-coding platform Replit. Users can alternatively export their code, databases, assets, and secrets in a single ZIP file and transfer their domains to another registrar. Anything competes with the likes of Lovable and Replit in the crowded vibe-coding market, where users can build apps by describing what they want in plain English. Founded by Dhruv Amin and Marcus Lowe, the startup raised $11 million at a $100 million valuation last year from investors including Footwork, Uncork Capital, Bessemer Venture Partners, and M13. At the time, it said it had hit a $2 million revenue run rate within two weeks of launching its vibe-coding platform. The startup also spent $2 million in December last year just to acquire the Anything.com domain as part of its push to help users build apps and make money online. Earlier this year, Anything clashed with Apple, as the iPhone maker twice removed the startup’s app from the App Store. Anything publicly criticized Apple in April after months of unsuccessful attempts to resolve the dispute. The startup also began exploring alternative ways for users to build iPhone apps, including through iMessage. Anything expanded beyond vibe coding in August with the launch of Skydive, a platform that lets users build and deploy AI agents. However, in a separate announcement late last week, Skydive said it had decided to take the product in a new direction and would wind down its existing platform on January 4. Skydive said it would refund users any unused prepaid credits by January 4 and give them until March 5 to export their agents before permanently deleting all remaining data by April 4. “We’ve made the hard decision to take Anything in a new direction. It will no longer be an AI app builder,” the startup said in the email to its users. Anything touts a community of 1.5 million builders on its website. It is unclear what prompted the startup to shut down its app builder and wind down Skydive’s existing platform, or what it plans to do next. Anything’s co-founders and investors Footwork and Bessemer Venture Partners did not respond to emailed requests for comment. The latest decision from Anything comes just days after Indian vibe-coding startup Rocket announced it was shutting down after a proposed funding round fell through. Unlike Rocket, Anything has not disclosed whether financial constraints played a role. Meanwhile, Replit and Emergent, two other vibe-coding platforms, have recently ventured into advertising , letting users create and run Google Ads campaigns without leaving their platforms. The expansion comes as AI startups look for new ways to generate revenue and keep users coming back to their products.",
+      "published_date": "2026-12-06",
+      "tags": [
+        "AI",
+        "Startups",
+        "vibe coding"
+      ],
+      "organization": "",
+      "raw_metadata": {
+        "feed_name": "TechCrunch AI",
+        "feed_url": "https://techcrunch.com/category/artificial-intelligence/feed/"
+      }
+    },
+    "rule_score": 23.0,
+    "rule_reasons": [
+      "🔥 熱門關鍵字: vibe coding",
+      "⚖️ 來源權重: rss +15"
+    ],
+    "llm_score": 27,
+    "llm_reason": "反映 AI 應用平台停運與遷移風險，但缺乏技術細節。",
+    "novelty": 1,
+    "impact": 5,
+    "trending": 12,
+    "practicality": 5,
+    "blog_worthiness": 4
+  },
+  {
+    "item": {
+      "source": "hackernews",
+      "source_name": "Hacker News",
+      "title": "The need for at least a third mobile OS option",
+      "url": "https://blog.ovalerio.net/archives/3359",
+      "authors": [
+        "brazukadev"
+      ],
+      "abstract": "Recently I started exploring and building things for Ubunbu Touch, and I intend to test a couple other mobile systems in the upcoming months. Gonçalo Valério dethos@s.ovalerio.net Just got my first mobile device migrated from Android to Ubuntu Touch. I was expecting this Sunday project to take a few hours, but it didn't take even one. 👏 👏 Let's see what it has to offer and how it holds up in the coming weeks. # ubuntu # ubuntutouch # mobile # mobileos # alternatives August 30, 2026, 19:40 1 boosts 2 favorites The reason was that late last year, I came to the realization that we really need a viable alternative to Android and iOS . Before that, I still believed that using Degoogled ROMs such as LineageOS , GrapheneOS , or others would be enough. You would just install F-Droid or another alternative app store, enable the developer settings, and then you would be good to go. Recent events and the trends we can observe tell that things are moving in the opposite direction, the direction of people (users and developers) increasingly losing control over their devices and their apps. iOS was always closed, and Apple has more control over your device than you. Android was supposed to be the open alternative. Deep down in theory that is still true, in practice, Google is trying very hard to close that gap gradually. Users have been losing control for a while, and recently we found that to run software on your devices you will need to pay for Google’s permission . It gets worse; even paying you will need to follow a cumbersome process to install software that can take 24 hours . A movement was started to try to stop this, but I think it is a losing battle. The above is completely the oposite of the freedom we still have on our computers, where one can easily change the software their device uses with little control from the supplier. You bought it with Windows, but you can replace it with Linux, FreeBSD, OpenBSD, ReactOS, Haiku, etc. And then run your or another person’s apps as you wish (the device is yours). On mobile you are locked down, and they are trying to make it increasingly difficult to run anything else. Even app developers and companies are incentivized to lock their apps to only these 2 systems for “security” reasons; alternative ROMs are being blocked . Our lives are now dependent on these mobile devices (almost everything is an app or requires an app); that’s a fact of modern times. Ahead of the disenfranchisement of people without a smartphone or people with the old phone, we are close to witnessing a person being required to become a customer of two foreign companies to be a citizen in their own country . And I just don’t want to get started on all the digital sovereignty aspects of it. They affect people , organizations , and governments, and it is clear that they nowadays are more important than ever. What would an alternative look like? The truth is that I’m not 100% sure, but I do know we need one. I guess it would be nice that it would be open-source (at least the core of it), with multiple stores or ways to provide/get software, and with a clear focus on interoperability. It shouldn’t also be a copy of the existing ecosystems. This means a Windows Phone (belonging to Microsoft) wouldn’t be a real alternative, since it would also be closed and belong to a foreign big tech company. Tiny and completely distinct systems, popping like mushrooms, wouldn’t also be a real alternative, since they would fail to get any sort of traction and attention. They might be interesting for hobbyists to experiment with, but nobody will invest in them if there aren’t sufficient people using and building for them. Starting from scratch is also very hard; we have a few examples of failed attempts. So, our best bet is to put the weight of all the people who are uncomfortable with this situation behind something that already exists, that already has some community, that can be developed independently. The best candidates I could find are: SailfishOS Nura (previously called PostmarketOS) Ubuntu Touch These will be the ones I will be exploring, testing, and perhaps contributing to. Regardless of my preference, I don’t mind which one wins; I just think one of them needs to take off .\n\n(441 points, 426 comments on Hacker News)",
+      "published_date": "2026-12-06",
+      "tags": [
+        "hackernews"
+      ],
+      "organization": "",
+      "raw_metadata": {
+        "points": 441,
+        "num_comments": 426,
+        "hn_url": "https://news.ycombinator.com/item?id=50776982",
+        "object_id": "50776982"
+      }
+    },
+    "rule_score": 21.0,
+    "rule_reasons": [
+      "🔥 HN 爆紅: 441 points"
+    ],
+    "llm_score": 24,
+    "llm_reason": "行動系統自主權議題引發熱議，但與 GenAI 無關且缺乏技術細節。",
+    "novelty": 1,
+    "impact": 4,
+    "trending": 14,
+    "practicality": 3,
+    "blog_worthiness": 2
+  },
+  {
+    "item": {
+      "source": "hackernews",
+      "source_name": "Hacker News",
+      "title": "OpenAI's CFO reveals \"$3B ad run rate\" was annualized off one day",
+      "url": "https://twitter.com/ns123abc/status/2128911006709457268",
+      "authors": [
+        "Noaidi"
+      ],
+      "abstract": "NIK on X: \"🚨 OpenAI's CFO reveals the \"$3B ad run rate\" they fed the WSJ was literally annualized off ONE DAY… Cyber Monday 💀\" / X Post Log in Sign up Post Log in Sign up NIK on X: \"🚨 OpenAI's CFO reveals the \"$3B ad run rate\" they fed the WSJ was literally annualized off ONE DAY… Cyber Monday 💀\" Conversation NIK @ns123abc 🚨 OpenAI's CFO reveals the \"$3B ad run rate\" they fed the WSJ was literally annualized off ONE DAY… Cyber Monday 💀 00:00 5:55 PM · Dec 4, 2026 · 3.1M Views 439 1.2K 6.4K 1.6K 🏴‍☠️ Texafornia🏴‍☠️ @isaacgarcia Dec 4 Time to resurrect this banger from @0xgaut View media 6 36 1.6K 92K Jimmy Investor @jimmyinvest Dec 4 Same logic as saying: \"I bought a stock, it went up +3% in a single day, so my annualized return is +4,848,172%. 6 18 1.2K 46K Ed Zitron @edzitron Dec 4 Most ethical ai cfo 3 2 995 47K\n\n(330 points, 191 comments on Hacker News)",
+      "published_date": "2026-12-06",
+      "tags": [
+        "hackernews"
+      ],
+      "organization": "",
+      "raw_metadata": {
+        "points": 330,
+        "num_comments": 191,
+        "hn_url": "https://news.ycombinator.com/item?id=50784182",
+        "object_id": "50784182"
+      }
+    },
+    "rule_score": 21.0,
+    "rule_reasons": [
+      "🔥 HN 爆紅: 330 points"
+    ],
+    "llm_score": 23,
+    "llm_reason": "廣告營收推算爭議引發熱議，但缺乏技術內容。",
+    "novelty": 0,
+    "impact": 4,
+    "trending": 16,
+    "practicality": 0,
+    "blog_worthiness": 3
+  }
+]
