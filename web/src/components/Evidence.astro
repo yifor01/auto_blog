@@ -1,0 +1,129 @@
+---
+import { evidenceGroups } from '../evidence';
+interface Props {
+  entries: { claim: string; excerpt: string }[];
+  body: string;
+}
+const { entries, body } = Astro.props;
+const groups = evidenceGroups(entries, body);
+---
+
+<details class="evidence">
+  <summary>數據查證 · {entries.length} 則</summary>
+  <p class="hint">依數值與單位比對。原文可能只涵蓋部分數值，請另核對測試條件與換算方式。</p>
+  {
+    groups.map(({ claims, excerpt }) => (
+      <div class="comparison">
+        {claims.map(({ text, values }) =>
+          values.length ? (
+            <>
+              <strong>{text}</strong>
+              <dl>
+                {values.map(({ label, value }) => (
+                  <div>
+                    <dt>{label}</dt>
+                    <dd>{value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </>
+          ) : (
+            <p>{text}</p>
+          ),
+        )}
+        {excerpt ? (
+          <blockquote>
+            <span>原文摘錄</span>
+            {excerpt}
+          </blockquote>
+        ) : (
+          <p class="missing">待核對 · 未找到包含對應數據的單句原文。</p>
+        )}
+      </div>
+    ))
+  }
+</details>
+<style>
+  .evidence {
+    margin-top: 2.5rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 0 clamp(0.9rem, 3vw, 1.5rem);
+    line-height: 1.65;
+    font-size: 0.95rem;
+  }
+  summary {
+    padding: 0.9rem 0;
+    color: var(--accent);
+    cursor: pointer;
+  }
+  .hint,
+  dt,
+  blockquote span {
+    color: var(--muted);
+    font-size: 0.83rem;
+  }
+  p,
+  blockquote,
+  dd {
+    margin: 0;
+  }
+  .hint {
+    margin-bottom: 1rem;
+  }
+  .comparison {
+    padding: 1.2rem 0;
+    border-top: 1px solid var(--border);
+  }
+  strong {
+    display: block;
+  }
+  p + strong {
+    margin-top: 0.85rem;
+  }
+  dl {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.75rem;
+    margin: 0.5rem 0 0;
+  }
+  dd {
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+  }
+  blockquote {
+    background: none;
+    border-left: 2px solid var(--border-strong);
+    padding: 0 0 0 0.9rem;
+    color: var(--text);
+    font-size: 0.9rem;
+    margin-top: 1rem;
+  }
+  blockquote span {
+    display: block;
+    margin-bottom: 0.25rem;
+  }
+  .missing {
+    margin-top: 0.7rem;
+    color: var(--accent);
+    font-size: 0.86rem;
+  }
+  @media (max-width: 580px) {
+    dl {
+      grid-template-columns: 1fr;
+      gap: 0.25rem;
+    }
+    dl div {
+      display: flex;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+    dt {
+      flex-shrink: 0;
+    }
+    dd {
+      text-align: right;
+    }
+  }
+</style>
