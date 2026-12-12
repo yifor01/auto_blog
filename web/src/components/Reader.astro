@@ -1,0 +1,118 @@
+---
+const { id } = Astro.props;
+---
+
+<div data-reader={id}>
+  <button id="save-article">☆ 收藏</button>
+  <button id="read-article">標為已讀</button>
+  <a href="/library">我的書架 →</a>
+  <button data-rating="helpful">有幫助</button>
+  <button data-rating="shallow">內容太淺</button>
+  <small role="status"></small>
+</div>
+<script>
+  import { loadSet, saveSet, bookmark } from '../scripts/library';
+  let active: AbortController | undefined;
+  document.addEventListener('astro:page-load', () => {
+    active?.abort();
+    const root = document.querySelector<HTMLElement>('[data-reader]');
+    if (!root) return;
+    active = new AbortController();
+    const { signal } = active;
+    const id = root.dataset.reader!;
+    const read = root.querySelector<HTMLButtonElement>('#read-article')!;
+    const save = root.querySelector<HTMLButtonElement>('#save-article')!;
+    const status = root.querySelector('small')!;
+    const body = document.querySelector<HTMLElement>('.prose')!;
+    const fill = document.getElementById('progress-fill')!;
+    let manual = false;
+    let seen = loadSet('apb-read').has(id);
+    const ratings = root.querySelectorAll<HTMLButtonElement>('[data-rating]');
+    const helpful = loadSet('apb-helpful'),
+      shallow = loadSet('apb-shallow');
+    ratings.forEach(
+      (button) =>
+        (button.onclick = () => {
+          const choice = button.dataset.rating === 'helpful' ? helpful : shallow;
+          const selected = choice.has(id);
+          helpful.delete(id);
+          shallow.delete(id);
+          if (!selected) choice.add(id);
+          if (!saveSet('apb-helpful', helpful) || !saveSet('apb-shallow', shallow)) {
+            status.textContent = '無法儲存偏好';
+            return;
+          }
+          status.textContent = '已更新本機推薦偏好';
+          paint();
+        }),
+    );
+    function paint() {
+      ratings.forEach((b) =>
+        b.setAttribute(
+          'aria-pressed',
+          String((b.dataset.rating === 'helpful' ? helpful : shallow).has(id)),
+        ),
+      );
+      read.textContent = seen ? '✓ 已讀 · 改為未讀' : '標為已讀';
+      save.textContent = loadSet('apb-bm').has(id) ? '★ 已收藏' : '☆ 收藏';
+    }
+    function mark(value: boolean) {
+      const set = loadSet('apb-read');
+      if (value) set.add(id);
+      else set.delete(id);
+      if (!saveSet('apb-read', set)) {
+        status.textContent = '無法儲存閱讀狀態';
+        return;
+      }
+      seen = value;
+      paint();
+    }
+    paint();
+    read.onclick = () => {
+      manual = true;
+      mark(!seen);
+    };
+    save.onclick = async () => {
+      save.disabled = true;
+      try {
+        await bookmark(id, !loadSet('apb-bm').has(id), document);
+        status.textContent = '';
+      } catch {
+        status.textContent = '未能儲存本機快照';
+      } finally {
+        paint();
+        save.disabled = false;
+      }
+    };
+    const scroll = () => {
+      const rect = body.getBoundingClientRect();
+      const ratio = Math.max(0, Math.min(1, (innerHeight - rect.top) / Math.max(1, rect.height)));
+      fill.style.width = ratio * 100 + '%';
+      if (!manual && !seen && scrollY > 0 && ratio >= 0.8) mark(true);
+    };
+    document.addEventListener('scroll', scroll, { passive: true, signal });
+  });
+</script>
+<style>
+  div {
+    display: flex;
+    gap: 0.65rem;
+    align-items: center;
+    flex-wrap: wrap;
+    margin-top: 0.8rem;
+    font-size: 0.82rem;
+  }
+  button[aria-pressed='true'] {
+    color: var(--accent-cyan);
+    border-color: currentColor;
+  }
+  button {
+    padding: 0.45rem 0.8rem;
+    cursor: pointer;
+    font: inherit;
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    color: var(--text);
+    border-radius: 0.5rem;
+  }
+</style>

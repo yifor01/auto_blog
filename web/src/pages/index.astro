@@ -2,8 +2,9 @@
 import { getCollection } from 'astro:content';
 import Base from '../layouts/Base.astro';
 import Nav from '../components/Nav.astro';
-import { idDate, formatDate, recentCutoff, RECENT_DAYS, excerpt, readingMinutes } from '../utils';
-import { loadEnrichment, normalizeUrl, DIM_LABELS } from '../enrich';
+import { idDate, formatDate, recentCutoff, RECENT_DAYS, readingMinutes } from '../utils';
+import { describe, picks, eventKey } from '../reading';
+import { loadEnrichment, enrichmentKey } from '../enrich';
 
 const all = await getCollection('posts');
 const cutoff = recentCutoff();
@@ -15,7 +16,7 @@ const recent = all
     (a, b) =>
       idDate(b.id).getTime() - idDate(a.id).getTime() ||
       Number(b.data.pinned) - Number(a.data.pinned) ||
-      (b.data.score ?? 0) - (a.data.score ?? 0)
+      (b.data.score ?? 0) - (a.data.score ?? 0),
   );
 
 // 每天先顯示幾篇；其餘標 data-extra，由「再顯示 N 篇」展開
@@ -23,32 +24,21 @@ const DAY_PREVIEW = 5;
 
 const items = recent.map((p) => {
   const source = p.data.source ?? '其他';
-  const summary = excerpt(p.body);
-  const date = idDate(p.id);
-  const e = enrich.get(normalizeUrl(p.data.url));
-  const tags = e?.tags ?? [];
-  const org = e?.organization ?? '';
-  const dims = e
-    ? DIM_LABELS.map(([key, label]) => ({ label, value: Number(e[key]) || 0 }))
-    : null;
+  const info = describe(p);
+  const e = enrich.get(enrichmentKey(info.day, p.data.url));
+  const tags = [...new Set([...info.topics, ...(e?.tags ?? [])])];
   return {
-    id: p.id,
-    title: p.data.title,
+    ...info,
     source,
-    score: p.data.score,
-    pinned: p.data.pinned,
-    url: p.data.url,
-    summary,
-    date,
-    day: date.toISOString().slice(0, 10),
-    month: date.toISOString().slice(0, 7),
+    date: idDate(p.id),
     tags,
-    org,
-    dims,
+    score: p.data.pinned ? null : e?.llmScore,
+    rank: p.data.score ?? 0,
+    event: eventKey(p.data.title),
+    pinned: p.data.pinned,
+    month: info.day.slice(0, 7),
     readMins: readingMinutes(p.body),
-    search: [p.data.title, source, summary, org, ...tags, e?.abstract ?? '']
-      .join(' ')
-      .toLowerCase(),
+    org: e?.organization,
   };
 });
 
@@ -58,6 +48,10 @@ for (const item of items) {
   const last = dayGroups[dayGroups.length - 1];
   if (last && last.day === item.day) last.items.push(item);
   else dayGroups.push({ day: item.day, date: item.date, items: [item] });
+}
+for (const group of dayGroups) {
+  const selected = picks(group.items, DAY_PREVIEW);
+  group.items = [...selected, ...group.items.filter((i) => !selected.includes(i))];
 }
 const weekdayFmt = new Intl.DateTimeFormat('zh-TW', { weekday: 'short', timeZone: 'UTC' });
 
@@ -70,9 +64,7 @@ let calRange = '';
 if (dayGroups.length) {
   const last = dayGroups[0].date;
   const oldest = dayGroups[dayGroups.length - 1].date;
-  const first = new Date(
-    Math.max(oldest.getTime(), last.getTime() - (CAL_DAYS - 1) * 86400_000)
-  );
+  const first = new Date(Math.max(oldest.getTime(), last.getTime() - (CAL_DAYS - 1) * 86400_000));
   calRange = `${first.toISOString().slice(5, 10)} – ${dayGroups[0].day.slice(5)}`;
   for (let i = 0; i < first.getUTCDay(); i++) calCells.push(null);
   for (let t = first.getTime(); t <= last.getTime(); t += 86400_000) {
@@ -106,9 +98,10 @@ const topTags = [...tagCounts.entries()]
 
 // 最新一天統計
 const latest = dayGroups[0];
-const latestAvg = latest
-  ? Math.round(latest.items.reduce((s, i) => s + (i.score ?? 0), 0) / latest.items.length)
-  : 0;
+const scores = latest?.items.flatMap((i) => (i.score == null ? [] : [i.score])) ?? [];
+const latestAvg = scores.length
+  ? Math.round(scores.reduce((s, n) => s + n, 0) / scores.length)
+  : null;
 ---
 
 <Base title="每日自動 — Daily AI Blog" wide>
@@ -123,7 +116,8 @@ const latestAvg = latest
           {
             latest && (
               <p class="stats-line">
-                最新 {latest.day.slice(5)} · {latest.items.length} 篇 · 均分 {latestAvg}
+                最新 {latest.day.slice(5)} · {latest.items.length} 篇{' '}
+                {latestAvg != null && '· 品質均分 ' + latestAvg + '/100'}
               </p>
             )
           }
@@ -132,8 +126,10 @@ const latestAvg = latest
         <div class="search-box">
           <input
             type="search"
+            aria-label="搜尋文章"
+            data-index="/search.json"
             id="search"
-            placeholder="搜尋標題 / 來源 / 標籤…  (/)"
+            placeholder="搜尋技術、內文、來源…  (/)"
             autocomplete="off"
           />
         </div>
@@ -141,95 +137,100 @@ const latestAvg = latest
         <div class="control-row">
           <span class="ctrl-label">排序</span>
           <button class="sort-btn active" data-sort="date">最新</button>
-          <button class="sort-btn" data-sort="score">分數</button>
+          <button class="sort-btn" data-sort="score">品質</button>
+          <button class="sort-btn" data-sort="personal">為我推薦</button>
         </div>
 
         <div class="control-row">
           <button class="toggle-btn" data-toggle="unread">未讀</button>
           <button class="toggle-btn" data-toggle="bm">★ 收藏</button>
+          <button class="toggle-btn" id="facets-toggle" aria-expanded="false" aria-controls="facets"
+            >篩選</button
+          >
           <button id="density" class="toggle-btn" title="切換精簡列表">精簡</button>
         </div>
 
         <button id="reset" class="reset" hidden>✕ 清除篩選</button>
 
-        {
-          calCells.length > 0 && (
-            <section class="facet day-jump">
-              <h3 class="facet-title">
-                日期 <span class="count">{calRange}</span>
-              </h3>
-              <div class="cal">
-                {['日', '一', '二', '三', '四', '五', '六'].map((w) => (
-                  <span class="cal-wd">{w}</span>
-                ))}
-                {calCells.map((c) =>
-                  c ? (
-                    <button
-                      class="day-cell"
-                      data-jump={c.day}
-                      disabled={!c.count}
-                      title={`${c.day} · ${c.count} 篇`}
-                      aria-label={`跳到 ${c.day}，${c.count} 篇`}
-                    >
-                      <span class="cal-num">{c.num}</span>
-                      <span class="cal-count">{c.count || ''}</span>
+        <div id="facets">
+          {
+            calCells.length > 0 && (
+              <section class="facet day-jump">
+                <h3 class="facet-title">
+                  日期 <span class="count">{calRange}</span>
+                </h3>
+                <div class="cal">
+                  {['日', '一', '二', '三', '四', '五', '六'].map((w) => (
+                    <span class="cal-wd">{w}</span>
+                  ))}
+                  {calCells.map((c) =>
+                    c ? (
+                      <button
+                        class="day-cell"
+                        data-jump={c.day}
+                        disabled={!c.count}
+                        title={`${c.day} · ${c.count} 篇`}
+                        aria-label={`跳到 ${c.day}，${c.count} 篇`}
+                      >
+                        <span class="cal-num">{c.num}</span>
+                        <span class="cal-count">{c.count || ''}</span>
+                      </button>
+                    ) : (
+                      <span />
+                    ),
+                  )}
+                </div>
+              </section>
+            )
+          }
+
+          <section class="facet">
+            <h3 class="facet-title">月份</h3>
+            <ul class="facet-list">
+              {
+                months.map(([m, c]) => (
+                  <li>
+                    <button class="facet-btn" data-type="month" data-value={m}>
+                      <span>{m}</span>
+                      <span class="count">{c}</span>
                     </button>
-                  ) : (
-                    <span />
-                  )
-                )}
-              </div>
-            </section>
-          )
-        }
+                  </li>
+                ))
+              }
+            </ul>
+          </section>
 
-        <section class="facet">
-          <h3 class="facet-title">月份</h3>
-          <ul class="facet-list">
-            {
-              months.map(([m, c]) => (
-                <li>
-                  <button class="facet-btn" data-type="month" data-value={m}>
-                    <span>{m}</span>
-                    <span class="count">{c}</span>
-                  </button>
-                </li>
-              ))
-            }
-          </ul>
-        </section>
+          <section class="facet">
+            <h3 class="facet-title">來源 <span class="count">{sources.length}</span></h3>
+            <ul class="facet-list">
+              {
+                sources.map(([s, c]) => (
+                  <li>
+                    <button class="facet-btn" data-type="source" data-value={s}>
+                      <span class="src-name">{s}</span>
+                      <span class="count">{c}</span>
+                    </button>
+                  </li>
+                ))
+              }
+            </ul>
+          </section>
 
-        <section class="facet">
-          <h3 class="facet-title">來源 <span class="count">{sources.length}</span></h3>
-          <ul class="facet-list">
-            {
-              sources.map(([s, c]) => (
-                <li>
-                  <button class="facet-btn" data-type="source" data-value={s}>
-                    <span class="src-name">{s}</span>
-                    <span class="count">{c}</span>
-                  </button>
-                </li>
-              ))
-            }
-          </ul>
-        </section>
-
-        {
-          topTags.length > 0 && (
-            <section class="facet">
-              <h3 class="facet-title">標籤</h3>
-              <div class="tag-cloud">
-                {topTags.map(([key, e]) => (
-                  <button class="facet-btn tag-btn" data-type="tag" data-value={key}>
-                    {e.label} <span class="count">{e.count}</span>
-                  </button>
-                ))}
-              </div>
-            </section>
-          )
-        }
-
+          {
+            topTags.length > 0 && (
+              <section class="facet">
+                <h3 class="facet-title">標籤</h3>
+                <div class="tag-cloud">
+                  {topTags.map(([key, e]) => (
+                    <button class="facet-btn tag-btn" data-type="tag" data-value={key}>
+                      {e.label} <span class="count">{e.count}</span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            )
+          }
+        </div>
         <p class="kbd-hint">
           <kbd>/</kbd> 搜尋 · <kbd>j</kbd><kbd>k</kbd> 移動 · <kbd>↵</kbd> 開啟 ·
           <kbd>b</kbd> 收藏
@@ -240,7 +241,8 @@ const latestAvg = latest
     <div class="content">
       <Nav active="daily" />
       <div class="result-bar">
-        <span id="result-count">{items.length}</span> 篇 ·
+        <span id="search-status" role="status"></span><span id="result-count">{items.length}</span> 篇
+        ·
         <span class="dim">近 {RECENT_DAYS} 天（全部 {all.length} 篇）</span>
       </div>
 
@@ -249,6 +251,7 @@ const latestAvg = latest
           dayGroups.map((g) => (
             <>
               <li class="day-header" data-day={g.day}>
+                {g === latest && <strong class="pick-label">必讀選輯</strong>}
                 <span class="day-rel" />
                 <span class="day-date">
                   {g.day} · {weekdayFmt.format(g.date)}
@@ -264,44 +267,39 @@ const latestAvg = latest
                   data-month={post.month}
                   data-source={post.source}
                   data-tags={post.tags.map((t) => t.toLowerCase()).join('|')}
-                  data-score={post.score ?? 0}
-                  data-search={post.search}
+                  data-score={post.score ?? -1}
                   data-extra={i >= DAY_PREVIEW ? '' : undefined}
                 >
                   <a href={`/daily/${post.id}`} class="post-link">
                     <div class="post-meta">
                       <time datetime={post.date.toISOString()}>{formatDate(post.date)}</time>
-                      {post.pinned && <span class="pin-badge">📌 置頂</span>}
+                      {post.pinned && <span class="pin-badge">官方</span>}
                       <span class="source-badge">{post.source}</span>
                       {post.org && <span class="org-badge">{post.org}</span>}
-                      {post.score != null && <span class="score">★ {Math.round(post.score)}</span>}
-                      <span class="read-mins">{post.readMins} min</span>
-                      {post.dims && (
-                        <span
-                          class="dims"
-                          title={post.dims.map((d) => `${d.label} ${d.value}/20`).join(' · ')}
-                        >
-                          {post.dims.map((d) => (
-                            <span class="dim-bar">
-                              <span class="dim-fill" style={`height:${(d.value / 20) * 100}%`} />
-                            </span>
-                          ))}
-                        </span>
+                      {post.score != null && (
+                        <span class="score">品質 {Math.round(post.score)}/100</span>
                       )}
-                      <span class="read-check" aria-label="已讀">✓ 已讀</span>
+                      <span class="read-mins">{post.readMins} min</span>
+                      <span class="read-check" aria-label="已讀">
+                        ✓ 已讀
+                      </span>
                     </div>
                     <h2 class="post-title">{post.title}</h2>
                     {post.summary && <p class="post-tldr">{post.summary}</p>}
                     {post.tags.length > 0 && (
                       <p class="post-tags">
-                        {post.tags.slice(0, 4).map((t) => (
+                        {post.topics.map((t) => (
                           <span class="tag-chip">{t}</span>
                         ))}
                       </p>
                     )}
-                    <span class="arrow" aria-hidden="true">→</span>
+                    <span class="arrow" aria-hidden="true">
+                      →
+                    </span>
                   </a>
-                  <button class="bm-btn" title="收藏 (b)" aria-label="收藏">★</button>
+                  <button class="bm-btn" title="收藏 (b)" aria-label="收藏">
+                    ★
+                  </button>
                 </li>
               ))}
               {g.items.length > DAY_PREVIEW && (
@@ -319,6 +317,11 @@ const latestAvg = latest
       <p class="empty" hidden>沒有符合條件的文章。</p>
     </div>
   </div>
+  <nav class="mobile-shortcuts" aria-label="快速導覽">
+    <a href="/">每日</a><a href="/research">研究週報</a><a href="/library">書架</a><button
+      id="focus-search">搜尋</button
+    >
+  </nav>
 </Base>
 
 <script>
@@ -390,7 +393,9 @@ const latestAvg = latest
     font-family: var(--sans);
     font-size: 0.88rem;
     outline: none;
-    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    transition:
+      border-color 0.15s ease,
+      box-shadow 0.15s ease;
   }
   .search-box input:focus {
     border-color: var(--accent);
@@ -715,7 +720,9 @@ const latestAvg = latest
   .post-item.kbd-focus {
     border-color: var(--accent);
     background: var(--surface-hover);
-    box-shadow: 0 0 0 1px var(--accent), 0 8px 30px -12px var(--glow);
+    box-shadow:
+      0 0 0 1px var(--accent),
+      0 8px 30px -12px var(--glow);
     transform: translateY(-2px);
   }
   .post-item:hover::before,
@@ -765,30 +772,6 @@ const latestAvg = latest
   .read-mins {
     color: var(--faint);
   }
-  .dims {
-    display: inline-flex;
-    align-items: flex-end;
-    gap: 2px;
-    height: 12px;
-    cursor: help;
-  }
-  .dim-bar {
-    display: inline-block;
-    width: 4px;
-    height: 12px;
-    background: var(--border);
-    border-radius: 1px;
-    position: relative;
-    overflow: hidden;
-  }
-  .dim-fill {
-    position: absolute;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    background: linear-gradient(var(--accent-cyan), var(--accent));
-    border-radius: 1px;
-  }
   .read-check {
     display: none;
     color: var(--faint);
@@ -833,8 +816,7 @@ const latestAvg = latest
   }
   /* 精簡模式：只留 meta + 標題 */
   :global(body.compact) .post-tldr,
-  :global(body.compact) .post-tags,
-  :global(body.compact) .dims {
+  :global(body.compact) .post-tags {
     display: none;
   }
   :global(body.compact) .post-link {
@@ -871,7 +853,9 @@ const latestAvg = latest
     font-size: 1.05rem;
     cursor: pointer;
     padding: 0.15rem 0.3rem;
-    transition: color 0.15s ease, transform 0.15s ease;
+    transition:
+      color 0.15s ease,
+      transform 0.15s ease;
     z-index: 2;
   }
   .bm-btn:hover {
@@ -887,10 +871,113 @@ const latestAvg = latest
     padding: 3rem 0;
   }
 
+  .pick-label {
+    color: var(--accent-cyan);
+  }
+  #facets {
+    display: grid;
+    gap: 1.2rem;
+  }
+  #facets-toggle {
+    display: none;
+  }
+  .post-title,
+  .post-tldr {
+    overflow-wrap: anywhere;
+  }
+  .control-row {
+    flex-wrap: wrap;
+  }
+  @media (min-width: 761px) {
+    .mobile-shortcuts {
+      display: none;
+    }
+  }
   @media (max-width: 760px) {
+    :global(main.wide) {
+      padding: 1rem;
+    }
+    .sidebar-inner {
+      gap: 0.55rem;
+      padding: 0;
+    }
+    .brand-block {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+    }
+    .brand {
+      font-size: 1.2rem;
+    }
+    .subtitle {
+      display: none;
+    }
+    .brand-block .stats-line {
+      margin: 0;
+    }
+    #facets-toggle {
+      display: inline-block;
+    }
+    #facets:not(.open) {
+      display: none;
+    }
+    #facets {
+      max-height: 45vh;
+      overflow: auto;
+    }
+    .post-link {
+      padding: 0.9rem;
+    }
+    .post-meta time {
+      display: none;
+    }
+    .post-title {
+      padding-right: 0;
+    }
+    .stats-line {
+      color: var(--muted);
+    }
+    .toggle-btn,
+    .sort-btn {
+      min-height: 34px;
+    }
+    .mobile-shortcuts {
+      position: fixed;
+      display: flex;
+      justify-content: space-around;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      padding: 0.75rem 0.25rem calc(0.75rem + env(safe-area-inset-bottom));
+      background: var(--bg-elev);
+      border-top: 1px solid var(--border-strong);
+      z-index: 12;
+    }
+    .mobile-shortcuts a,
+    #focus-search {
+      font: inherit;
+      font-size: 0.86rem;
+      color: var(--text);
+      background: none;
+      border: none;
+    }
+    .post-meta {
+      padding-right: 1.7rem;
+    }
+    .content,
+    .sidebar {
+      min-width: 0;
+    }
+    .layout {
+      gap: 0.85rem;
+    }
+    .day-header {
+      flex-wrap: wrap;
+    }
+
     .layout {
       grid-template-columns: 1fr;
-      gap: 1.5rem;
     }
     .sidebar {
       position: static;

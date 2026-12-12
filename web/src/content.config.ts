@@ -18,13 +18,26 @@ const blogs = defineCollection({
 });
 
 // 每日自動生成的 pipeline 貼文（output/posts），frontmatter 與 blogs 不同：
-// title / url / source / score / model / generated_at，無 tags、無 tldr。
+// title / url / source / score / model / generated_at，舊文從正文取得中文標題與摘要。
 const posts = defineCollection({
   loader: glob({ pattern: '*.md', base: '../output/posts' }),
   schema: z.object({
     title: z.string(),
     url: z.string().optional(),
     source: z.string().optional(),
+    title_zh: z.string().optional(),
+    tldr: z.string().optional(),
+    insights: z
+      .object({
+        facts: z.string(),
+        analysis: z.string(),
+        limitations: z.string(),
+        validation: z.string(),
+      })
+      .partial()
+      .optional(),
+    evidence_grade: z.string().optional(),
+    evidence: z.array(z.object({ claim: z.string(), excerpt: z.string() })).optional(),
     score: z.coerce.number().optional(),
     model: z.string().optional(),
     pinned: z.boolean().default(false),

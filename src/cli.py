@@ -309,6 +309,21 @@ def status(
 
 
 @app.command()
+def research(
+    target_date: str = typer.Option(None, "--date", "-d"),
+    dry_run: bool = typer.Option(False, "--dry-run", help="離線確認素材筆數"),
+):
+    """彙整同日多來源事件與前三篇論文研究卡（會呼叫生成模型）。"""
+    from src.generators.research import generate_research
+
+    try:
+        console.print(generate_research(_parse_date(target_date), dry_run))
+    except ValueError as error:
+        console.print(str(error))
+        raise typer.Exit(1) from error
+
+
+@app.command()
 def digest(
     target_date: str = typer.Option(None, "--date", "-d", help="目標日期 (YYYY-MM-DD)"),
 ):

@@ -1,0 +1,46 @@
+---
+const { topic } = Astro.props;
+---
+
+<span data-topic={topic}>
+  <button data-v="1">追蹤主題</button>
+  <button data-v="-1">減少推薦</button>
+</span>
+<script>
+  import { preference, setPreference } from '../scripts/library';
+  document.addEventListener('astro:page-load', () => {
+    for (const el of document.querySelectorAll<HTMLElement>('[data-topic]')) {
+      const topic = el.dataset.topic!.toLowerCase();
+      const buttons = el.querySelectorAll('button');
+      const paint = () =>
+        buttons.forEach((b) =>
+          b.setAttribute('aria-pressed', String(preference(topic) === Number(b.dataset.v))),
+        );
+      buttons.forEach(
+        (b) =>
+          (b.onclick = () => {
+            const v = Number(b.dataset.v);
+            if (!setPreference(topic, preference(topic) === v ? 0 : v)) b.textContent = '儲存失敗';
+            paint();
+          }),
+      );
+      paint();
+    }
+  });
+</script>
+<style>
+  button {
+    color: var(--muted);
+    border: 1px solid var(--border-strong);
+    border-radius: 1rem;
+    background: var(--surface);
+    font: inherit;
+    font-size: 0.81rem;
+    padding: 0.25rem 0.75rem;
+    cursor: pointer;
+  }
+  button[aria-pressed='true'] {
+    color: var(--accent-cyan);
+    border-color: currentColor;
+  }
+</style>

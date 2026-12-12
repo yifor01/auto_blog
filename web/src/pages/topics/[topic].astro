@@ -1,0 +1,59 @@
+---
+import Base from '../../layouts/Base.astro';
+import Nav from '../../components/Nav.astro';
+import Follow from '../../components/Follow.astro';
+import Links from '../../components/Links.astro';
+import { articles, resources } from '../../research';
+
+export async function getStaticPaths() {
+  const all = await articles(),
+    library = resources();
+  return [...new Set(all.flatMap((p) => p.topics))].map((topic) => {
+    const posts = all.filter((a) => a.topics.includes(topic));
+    const matches = library.filter((a) => a.topics.includes(topic));
+    return { params: { topic }, props: { topic, posts, matches } };
+  });
+}
+const { topic, posts, matches } = Astro.props;
+const months = [...new Set(posts.map((p) => p.day.slice(0, 7)))];
+---
+
+<Base title={topic + ' · 技術時間線'}>
+  <Nav active="research" />
+  <a href="/research">← 全部主題</a>
+  <h1>{topic}</h1>
+  <Follow topic={topic} />
+  <p>{posts.length} 篇文章 · {new Set(posts.map((p) => p.source)).size} 個來源</p>
+  <Links heading="近期進展" items={posts.slice(0, 3)} summaries />
+  <Links
+    heading="限制與取捨"
+    items={posts
+      .filter((p) => p.limit)
+      .slice(0, 2)
+      .map((p) => ({ ...p, summary: p.limit }))}
+    summaries
+  />
+  <Links heading="相關論文" items={matches.filter((p) => p.type === 'papers').slice(0, 5)} />
+  <Links heading="開源專案" items={matches.filter((p) => p.type === 'trending').slice(0, 5)} />
+  <h2>演進時間線</h2>
+  {
+    months.map((month, i) => (
+      <details open={i === 0}>
+        <summary>{month}</summary>
+        <Links
+          heading={month + ' · 收錄紀錄'}
+          items={posts.filter((p) => p.day.startsWith(month))}
+          summaries
+        />
+      </details>
+    ))
+  }
+</Base>
+<style>
+  summary {
+    cursor: pointer;
+    color: var(--accent-cyan);
+    padding: 0.5rem 0;
+    border-bottom: 1px solid var(--border);
+  }
+</style>

@@ -1,48 +1,49 @@
 ---
 import { getCollection, render } from 'astro:content';
 import Base from '../../layouts/Base.astro';
-import { idDate, formatDate, recentCutoff, readingMinutes } from '../../utils';
-import { loadEnrichment, normalizeUrl, DIM_LABELS } from '../../enrich';
+import { idDate, formatDate, readingMinutes } from '../../utils';
+import { loadEnrichment, enrichmentKey, DIM_LABELS } from '../../enrich';
 import { loadRaw, lookupRaw } from '../../raw';
 
-export async function getStaticPaths() {
-  const cutoff = recentCutoff();
-  const posts = await getCollection('posts');
-  const enrichMap = loadEnrichment();
-  const rawIndex = loadRaw();
-  // 只 build 近 N 天，與列表頁一致；按日期新→舊排序以決定上一篇/下一篇
-  const recent = posts
-    .filter((p) => idDate(p.id) >= cutoff)
-    .sort((a, b) => idDate(b.id).getTime() - idDate(a.id).getTime());
+import { articles, resources, related, events } from '../../research';
+import Links from '../../components/Links.astro';
+import Reader from '../../components/Reader.astro';
+import Follow from '../../components/Follow.astro';
 
-  return recent.map((post, i) => {
-    const e = enrichMap.get(normalizeUrl(post.data.url)) ?? null;
-    // 日期一律取檔名前綴（post.id 形如 `YYYY-MM-DD_slug`），不從 frontmatter 的
-    // generated_at 或 new Date() 推導——推導出的日期一旦偏掉，lookupRaw 會靜默 fallback
-    // 到別天那筆，頁面照樣渲染但顯示錯誤的收集日與訊號數字。
-    const raw = lookupRaw(rawIndex, post.data.url, post.id.slice(0, 10));
-    const newer = recent[i - 1];
-    const older = recent[i + 1];
-    // 同來源相關文章（排除自己，取日期最近的 3 篇）
-    const related = recent
-      .filter((p) => p.id !== post.id && (p.data.source ?? '') === (post.data.source ?? ''))
-      .slice(0, 3)
-      .map((p) => ({ id: p.id, title: p.data.title, day: idDate(p.id).toISOString().slice(0, 10) }));
+export async function getStaticPaths() {
+  const all = await articles();
+  const posts = new Map((await getCollection('posts')).map((p) => [p.id, p]));
+  const enrichMap = loadEnrichment(),
+    rawIndex = loadRaw();
+  const links = resources();
+  const papers = links.filter((p) => p.type === 'papers');
+  const repos = links.filter((p) => p.type === 'trending');
+  const groups = events(all);
+  const compact = (a: (typeof all)[number]) => a && { id: a.id, title: a.title };
+  return all.map((info, i) => {
+    const post = posts.get(info.id)!;
+    const e = post.data.pinned ? null : enrichMap.get(enrichmentKey(info.day, post.data.url));
+    const group = groups.find((g) => g.posts.includes(info));
+
     return {
       params: { slug: post.id },
       props: {
         post,
+        info,
         enrich: e,
-        newer: newer ? { id: newer.id, title: newer.data.title } : null,
-        older: older ? { id: older.id, title: older.data.title } : null,
-        related,
-        raw,
+        newer: compact(all[i - 1]),
+        older: compact(all[i + 1]),
+        relatedPosts: related(info, all),
+        papers: related(info, papers),
+        repos: related(info, repos),
+        eventId: group?.id,
+        raw: lookupRaw(rawIndex, post.data.url, info.day),
       },
     };
   });
 }
 
-const { post, enrich, newer, older, related, raw } = Astro.props;
+const { post, info, enrich, newer, older, relatedPosts, papers, repos, eventId, raw } = Astro.props;
 const { Content } = await render(post);
 const date = idDate(post.id);
 const readMins = readingMinutes(post.body);
@@ -50,13 +51,16 @@ const readMins = readingMinutes(post.body);
 // 呼叫端無從分辨。若 raw 的收集日與本篇日期不同，就是走了 fallback（例如該天的
 // raw 已被 clean 清掉），顯示的訊號數字並非本篇當天的值——在 UI 上標示出來。
 const rawStale = raw ? raw.collectedDate !== post.id.slice(0, 10) : false;
-const dims = enrich
-  ? DIM_LABELS.map(([key, label]) => ({ label, value: Number(enrich[key]) || 0 }))
-  : null;
+const dims =
+  enrich && enrich.llmScore != null
+    ? DIM_LABELS.map(([key, label]) => ({ label, value: Number(enrich[key]) || 0 }))
+    : null;
 ---
 
-<Base title={`${date.toISOString().slice(0, 10)} · ${post.data.title}`} description={post.data.source}>
-  <div class="progress" aria-hidden="true"><div class="progress-fill" id="progress-fill"></div></div>
+<Base title={`${date.toISOString().slice(0, 10)} · ${info.title}`} description={post.data.source}>
+  <div class="progress" aria-hidden="true">
+    <div class="progress-fill" id="progress-fill"></div>
+  </div>
   <nav class="topnav">
     <a href="/" class="back"><span aria-hidden="true">←</span> 每日自動</a>
     <span class="topnav-mins">{readMins} min read</span>
@@ -69,20 +73,42 @@ const dims = enrich
         {post.data.source && <span class="source-badge">{post.data.source}</span>}
         {enrich?.organization && <span class="org-badge">{enrich.organization}</span>}
         {
-          post.data.score != null && (
-            <span class="score">★ {Math.round(post.data.score)}</span>
+          enrich?.llmScore != null && (
+            <span class="score">品質 {Math.round(enrich.llmScore)}/100</span>
           )
         }
         <span class="mins">{readMins} min</span>
       </div>
-      <h1>{post.data.title}</h1>
+      <h1>{info.title}</h1>
+      {info.title !== post.data.title && <small>{post.data.title}</small>}
+      <div class="tags-row">
+        {
+          info.topics.map((t) => (
+            <a class="tag-chip" href={'/topics/' + t}>
+              {t}
+            </a>
+          ))
+        }
+        {
+          enrich?.tags.slice(0, 4).map((t) => (
+            <a class="tag-chip" href={'/#tag=' + encodeURIComponent(t.toLowerCase())}>
+              {t}
+            </a>
+          ))
+        }
+      </div>
+      <Follow topic={info.topics[0]} />
+      <Reader id={post.id} />
       {
-        enrich && enrich.tags.length > 0 && (
-          <p class="tags-row">
-            {enrich.tags.map((t) => (
-              <a class="tag-chip" href={`/#tag=${encodeURIComponent(t.toLowerCase())}`}>{t}</a>
-            ))}
+        eventId && (
+          <p>
+            <a href={'/research#event-' + eventId}>對照同事件的其他來源 →</a>
           </p>
+        )
+      }
+      {
+        post.data.evidence_grade && (
+          <small>素材完整度 {post.data.evidence_grade} · 依方法、數據及限制線索估計</small>
         )
       }
       {
@@ -90,7 +116,9 @@ const dims = enrich
           <a class="src-link" href={post.data.url} target="_blank" rel="noopener">
             <span class="src-icon">🔗</span>
             <span class="src-text">{post.data.url}</span>
-            <span class="src-ext" aria-hidden="true">↗</span>
+            <span class="src-ext" aria-hidden="true">
+              ↗
+            </span>
           </a>
         )
       }
@@ -98,54 +126,108 @@ const dims = enrich
 
     {
       enrich && (
-        <aside class="score-card">
-          {dims && (
-            <div class="dims-grid">
-              {dims.map((d) => (
-                <div class="dim-row">
-                  <span class="dim-label">{d.label}</span>
-                  <span class="dim-track">
-                    <span class="dim-fill" style={`width:${(d.value / 20) * 100}%`} />
-                  </span>
-                  <span class="dim-val">{d.value}</span>
-                </div>
-              ))}
-            </div>
-          )}
-          <div class="score-side">
-            {enrich.ruleReasons.length > 0 && (
-              <div class="reasons">
-                <h3>為何入選</h3>
-                <ul>
-                  {enrich.ruleReasons.map((r) => (
-                    <li>{r}</li>
+        <details>
+          <>
+            <summary>為何入選與評分細節</summary>
+            <aside class="score-card">
+              {dims && (
+                <div class="dims-grid">
+                  {dims.map((d) => (
+                    <div class="dim-row">
+                      <span class="dim-label">{d.label}</span>
+                      <span class="dim-track">
+                        <span class="dim-fill" style={`width:${(d.value / 20) * 100}%`} />
+                      </span>
+                      <span class="dim-val">{d.value}</span>
+                    </div>
                   ))}
-                </ul>
+                </div>
+              )}
+              <div class="score-side">
+                {enrich.ruleReasons.length > 0 && (
+                  <div class="reasons">
+                    <h3>為何入選</h3>
+                    <ul>
+                      {enrich.ruleReasons.map((r) => (
+                        <li>{r}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                {enrich.llmReason && (
+                  <div class="llm-reason">
+                    <h3>LLM 評審觀點</h3>
+                    <p>{enrich.llmReason}</p>
+                  </div>
+                )}
               </div>
-            )}
-            {enrich.llmReason && (
-              <div class="llm-reason">
-                <h3>LLM 評審觀點</h3>
-                <p>{enrich.llmReason}</p>
-              </div>
-            )}
-          </div>
-        </aside>
+            </aside>
+          </>
+        </details>
       )
     }
 
-    <div class="prose">
+    {
+      post.data.insights && (
+        <details>
+          <summary>決策摘要 · 事實、推論與驗證方式</summary>
+          {Object.entries({
+            facts: '來源事實',
+            analysis: '編輯推論',
+            limitations: '適用邊界',
+            validation: '驗證建議',
+          }).map(([key, label]) => {
+            const note = post.data.insights?.[key as keyof typeof post.data.insights];
+            return (
+              note && (
+                <p>
+                  <strong>{label}</strong>
+                  <br />
+                  {note}
+                </p>
+              )
+            );
+          })}
+        </details>
+      )
+    }
+    <div
+      class:list={[
+        'prose',
+        { 'has-title': /^📌[^\n]+\r?\n\s*\r?\n/.test(post.body?.trim() ?? '') },
+      ]}
+    >
       <Content />
     </div>
 
-    {/* 原始資料 box：純 <details>，零 JavaScript。理由：SSG 靜態頁不需水合、
+    {
+      post.data.evidence?.length && (
+        <details class="raw-box">
+          <summary>數據查證 · {post.data.evidence.length} 則</summary>
+          <p>
+            按數值與單位尋找原文，命中不代表測試條件相同。換算、跨句比較及未命中項目需人工核對。
+          </p>
+          {post.data.evidence.map((e) => (
+            <div>
+              <strong>{e.claim}</strong>
+              <blockquote>{e.excerpt || '未在單一句子找到對應數據，請核對原文。'}</blockquote>
+            </div>
+          ))}
+        </details>
+      )
+    }
+    {
+      /* 原始資料 box：純 <details>，零 JavaScript。理由：SSG 靜態頁不需水合、
         Chrome 的 Ctrl+F 命中收合內容會自動展開，也不會像閱讀進度條那樣有
-        ClientRouter 軟導航殘留 listener 的問題。 */}
+        ClientRouter 軟導航殘留 listener 的問題。 */
+    }
     {
       raw && (
         <details class="raw-box">
           <summary>
-            <span class="raw-caret" aria-hidden="true">▸</span>
+            <span class="raw-caret" aria-hidden="true">
+              ▸
+            </span>
             原始資料
             <span class="raw-hint">
               {raw.sourceName} · 收集於 {raw.collectedDate}
@@ -156,7 +238,7 @@ const dims = enrich
             {rawStale && (
               <p class="raw-warn">
                 找不到本篇日期（{post.id.slice(0, 10)}）的收集紀錄，以下顯示的是 {raw.collectedDate}
-                 那天收集到的同一筆來源，訊號數字可能與本篇當時不同。
+                那天收集到的同一筆來源，訊號數字可能與本篇當時不同。
               </p>
             )}
             <dl class="raw-meta">
@@ -188,7 +270,9 @@ const dims = enrich
               )}
               <dt>原始連結</dt>
               <dd>
-                <a href={raw.url} target="_blank" rel="noopener">{raw.url}</a>
+                <a href={raw.url} target="_blank" rel="noopener">
+                  {raw.url}
+                </a>
               </dd>
             </dl>
             <h4>摘要原文</h4>
@@ -204,28 +288,16 @@ const dims = enrich
 
     {
       post.data.model && (
-        <p class="model-note">由 <code>{post.data.model}</code> 自動生成</p>
+        <p class="model-note">
+          由 <code>{post.data.model}</code> 自動生成
+        </p>
       )
     }
   </article>
 
-  {
-    related.length > 0 && (
-      <section class="related">
-        <h2>同來源相關文章</h2>
-        <ul>
-          {related.map((r) => (
-            <li>
-              <a href={`/daily/${r.id}`}>
-                <span class="rel-day">{r.day}</span>
-                <span class="rel-title">{r.title}</span>
-              </a>
-            </li>
-          ))}
-        </ul>
-      </section>
-    )
-  }
+  <Links heading="延伸閱讀" items={relatedPosts} />
+  <Links heading="相關論文" items={papers} />
+  <Links heading="開源專案" items={repos} />
 
   <footer class="post-footer">
     <div class="pager">
@@ -254,35 +326,24 @@ const dims = enrich
   </footer>
 </Base>
 
-<script define:vars={{ postId: post.id }}>
-  // 標記已讀（與列表頁共用 localStorage key）
-  try {
-    const read = new Set(JSON.parse(localStorage.getItem('apb-read') ?? '[]'));
-    if (!read.has(postId)) {
-      read.add(postId);
-      localStorage.setItem('apb-read', JSON.stringify([...read]));
-    }
-  } catch {}
-
-  // 閱讀進度條。scroll 綁在 document 上，ClientRouter 軟導航（詳情頁→詳情頁）
-  // 不會清掉舊的，且舊 handler 會抓著已被 swap 掉的 fill 元素——每次先 abort 上一輪。
-  window.__apbScrollListener?.abort();
-  window.__apbScrollListener = new AbortController();
-
-  const fill = document.getElementById('progress-fill');
-  function onScroll() {
-    const h = document.documentElement;
-    const max = h.scrollHeight - h.clientHeight;
-    fill.style.width = max > 0 ? `${(h.scrollTop / max) * 100}%` : '0%';
-  }
-  document.addEventListener('scroll', onScroll, {
-    passive: true,
-    signal: window.__apbScrollListener.signal,
-  });
-  onScroll();
-</script>
-
 <style>
+  summary {
+    cursor: pointer;
+    color: var(--accent);
+  }
+  article {
+    overflow-wrap: anywhere;
+  }
+  small {
+    color: var(--muted);
+  }
+  .has-title > :global(p:first-child) {
+    display: none;
+  }
+  .prose :global(table) {
+    display: block;
+    overflow-x: auto;
+  }
   .progress {
     position: fixed;
     inset: 0 0 auto 0;
@@ -626,43 +687,6 @@ const dims = enrich
     margin-top: 2.5rem;
     color: var(--faint);
     font-size: 0.8rem;
-  }
-
-  .related {
-    margin-top: 2.5rem;
-    border-top: 1px solid var(--border);
-    padding-top: 1.4rem;
-  }
-  .related h2 {
-    font-size: 0.78rem;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: var(--faint);
-    margin: 0 0 0.8rem;
-  }
-  .related ul {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 0.45rem;
-  }
-  .related a {
-    display: flex;
-    align-items: baseline;
-    gap: 0.7rem;
-    color: var(--muted);
-    font-size: 0.9rem;
-  }
-  .related a:hover .rel-title {
-    color: var(--accent);
-  }
-  .rel-day {
-    font-family: var(--mono);
-    font-size: 0.74rem;
-    color: var(--faint);
-    flex-shrink: 0;
   }
 
   .post-footer {

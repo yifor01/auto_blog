@@ -9,6 +9,7 @@ import feedparser
 from src.collectors._helpers import clean_feed_title, infer_organization, parse_entry_date
 from src.collectors.base import BaseCollector
 from src.models import ContentItem, SourceType
+from src.evidence import grade
 from src.logger import get_logger
 from src.utils import (
     ABSTRACT_MAX_CHARS_DEFAULT,
@@ -126,9 +127,9 @@ class RSSCollector(BaseCollector):
         abstract = extract_full_text_from_html(raw_html, max_len) if raw_html else ""
 
         # Priority 3: 短摘要補抓
-        if len(abstract) < min_len and article_url:
+        if (len(abstract) < min_len or grade(abstract) == "D") and article_url:
             fetched = fetch_article_text(article_url, client, max_len)
-            if len(fetched) > len(abstract):
+            if len(fetched) > len(abstract) or (grade(abstract) == "D" and grade(fetched) != "D"):
                 abstract = fetched
 
         return abstract

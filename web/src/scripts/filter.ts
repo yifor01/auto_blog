@@ -11,7 +11,7 @@
  *     flex `order` so DOM stays put; day headers hide in score mode
  *   - toggle buttons `.toggle-btn[data-toggle=unread|bm]`
  *   - bookmark stars `.bm-btn[data-id]`  (localStorage `apb-bm`)
- *   - read state     localStorage `apb-read` (detail pages mark on visit)
+ *   - read state     localStorage `apb-read` (based on reading progress)
  *   - density toggle `#density` — body.compact hides summaries
  *   - keyboard: `/` focus search, j/k move, Enter open, b bookmark
  *   - daily collapse `.post-item[data-extra]` hidden until its day's
@@ -29,18 +29,8 @@ const LS_READ = 'apb-read';
 const LS_BM = 'apb-bm';
 const LS_COMPACT = 'apb-compact';
 
-function loadSet(key: string): Set<string> {
-  try {
-    const raw = JSON.parse(localStorage.getItem(key) ?? '[]');
-    return new Set(Array.isArray(raw) ? raw : []);
-  } catch {
-    return new Set();
-  }
-}
-
-function saveSet(key: string, set: Set<string>): void {
-  localStorage.setItem(key, JSON.stringify([...set]));
-}
+import { loadSet, saveSet, bookmark } from './library';
+import { queryTerms } from '../topics';
 
 function debounce<T extends (...args: unknown[]) => void>(fn: T, ms: number): T {
   let timer: ReturnType<typeof setTimeout>;
@@ -73,13 +63,17 @@ export function mountFilter(): void {
 
 export function initFilter(): void {
   const searchEl = document.getElementById('search') as HTMLInputElement | null;
+  globalListeners?.abort();
   // 非列表頁（trending / papers / 詳情頁）也會收到 astro:page-load，直接早退。
   if (!searchEl && !document.querySelector('.post-item')) return;
 
-  globalListeners?.abort();
   globalListeners = new AbortController();
   const { signal } = globalListeners;
 
+  document.getElementById('focus-search')?.addEventListener('click', () => {
+    searchEl?.focus();
+    searchEl?.scrollIntoView({ block: 'center' });
+  });
   const resetEl = document.getElementById('reset') as HTMLButtonElement | null;
   const resultCountEl = document.getElementById('result-count');
   const emptyEl = document.querySelector<HTMLElement>('.empty');
@@ -96,7 +90,40 @@ export function initFilter(): void {
 
   const read = loadSet(LS_READ);
   const bm = loadSet(LS_BM);
+  const helpful = loadSet('apb-helpful'),
+    shallow = loadSet('apb-shallow');
 
+  const follow = loadSet('apb-follow'),
+    less = loadSet('apb-less');
+  const status = document.getElementById('search-status');
+  const panel = document.getElementById('facets');
+  const toggle = document.getElementById('facets-toggle');
+  toggle?.addEventListener('click', () => {
+    toggle.setAttribute('aria-expanded', String(panel?.classList.toggle('open')));
+  });
+  const text = new Map(
+    items.map((i) => [
+      i,
+      i.dataset.search ?? [i.textContent, i.dataset.source, i.dataset.tags].join(' ').toLowerCase(),
+    ]),
+  );
+  let index: Record<string, string> | undefined;
+  let fetching = false;
+  let failed = false;
+  async function fetchIndex(url: string) {
+    fetching = true;
+    try {
+      const response = await fetch(url, { signal });
+      if (!response.ok) throw Error();
+      index = await response.json();
+    } catch {
+      failed = true;
+    }
+    if (!signal.aborted) {
+      fetching = false;
+      apply();
+    }
+  }
   const state: Record<string, string> = {
     q: '',
     month: '',
@@ -115,8 +142,8 @@ export function initFilter(): void {
   }
 
   // --- 「今天 / 昨天」相對標籤（client 端判定，避免 build 時間誤差）---
-  const todayStr = new Date().toISOString().slice(0, 10);
-  const yesterdayStr = new Date(Date.now() - 86400_000).toISOString().slice(0, 10);
+  const todayStr = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
+  const yesterdayStr = new Date(Date.now() - 16 * 3600000).toISOString().slice(0, 10);
   for (const h of dayHeaders) {
     const rel = h.querySelector<HTMLElement>('.day-rel');
     if (!rel) continue;
@@ -136,13 +163,41 @@ export function initFilter(): void {
   }
 
   function apply(): void {
+    if (signal.aborted) return;
+    const terms = queryTerms(state.q);
+    if (state.q && searchEl?.dataset.index && !index && !failed && !fetching)
+      void fetchIndex(searchEl.dataset.index);
+    if (status)
+      status.textContent =
+        state.q && fetching
+          ? '全文載入中 · '
+          : state.q && failed
+            ? '僅搜尋卡片 · '
+            : state.sort === 'personal'
+              ? '依主題偏好、回饋、收藏與品質排序 · '
+              : '';
+    const affinity = new Map<string, number>();
+    if (state.sort === 'personal')
+      for (const item of items) {
+        const id = item.dataset.id ?? '';
+        const weight = (bm.has(id) ? 3 : 0) + (helpful.has(id) ? 5 : 0) - (shallow.has(id) ? 5 : 0);
+        if (!weight) continue;
+        for (const tag of (item.dataset.tags ?? '').split('|').slice(0, 3))
+          affinity.set(tag, (affinity.get(tag) ?? 0) + weight);
+      }
+    const label = document.querySelector<HTMLElement>('.pick-label');
+    if (label) label.hidden = hasFilter() || state.sort !== 'date';
     let visible = 0;
     const dayVisible = new Map<string, number>();
     const dayCollapsed = new Map<string, number>();
     // 有篩選時範圍已經縮小，再藏一層會讓人以為沒結果；分數排序是看全排名
     const collapsing = state.sort === 'date' && !hasFilter();
     for (const item of items) {
-      const okSearch = !state.q || (item.dataset.search ?? '').includes(state.q);
+      const okSearch =
+        !state.q ||
+        terms.some(
+          (t) => text.get(item)?.includes(t) || index?.[item.dataset.id ?? '']?.includes(t),
+        );
       const okDims = DIMS.every((d) => checkDim(item, d));
       const okUnread = !state.unread || !read.has(item.dataset.id ?? '');
       const okBm = !state.bm || bm.has(item.dataset.id ?? '');
@@ -156,14 +211,24 @@ export function initFilter(): void {
         dayVisible.set(day, (dayVisible.get(day) ?? 0) + 1);
       }
       if (collapsing && extra) dayCollapsed.set(day, (dayCollapsed.get(day) ?? 0) + 1);
-      // score 排序：用 flex order 重排，免動 DOM
-      item.style.order =
-        state.sort === 'score' ? String(-Math.round(Number(item.dataset.score ?? 0))) : '';
+      const score = Number(item.dataset.score ?? -1);
+      let rank = score;
+      if (state.sort === 'personal') {
+        rank = score < 0 ? 50 : score;
+        for (const tag of (item.dataset.tags ?? '').split('|').slice(0, 3))
+          rank += follow.has(tag)
+            ? 80
+            : less.has(tag)
+              ? -100
+              : Math.max(-15, Math.min(15, affinity.get(tag) ?? 0));
+      }
+      item.style.order = state.sort === 'date' ? '' : String(-Math.round(rank));
+      if (!match || folded) item.classList.remove('kbd-focus');
     }
 
     // 日期標頭：score 模式全部隱藏；date 模式隱藏該日 0 篇的
     for (const h of dayHeaders) {
-      h.hidden = state.sort === 'score' || !(dayVisible.get(h.dataset.day ?? '') ?? 0);
+      h.hidden = state.sort !== 'date' || !(dayVisible.get(h.dataset.day ?? '') ?? 0);
     }
 
     for (const row of moreRows) {
@@ -182,7 +247,12 @@ export function initFilter(): void {
     if (emptyEl) emptyEl.hidden = visible !== 0;
     if (resetEl)
       resetEl.hidden = !(
-        state.q || state.month || state.source || state.tag || state.unread || state.bm
+        state.q ||
+        state.month ||
+        state.source ||
+        state.tag ||
+        state.unread ||
+        state.bm
       );
 
     for (const btn of facetBtns) {
@@ -217,7 +287,8 @@ export function initFilter(): void {
     for (const k of ['q', 'month', 'source', 'tag', 'unread', 'bm']) {
       state[k] = p.get(k) ?? '';
     }
-    state.sort = p.get('sort') ?? 'date';
+    const sort = p.get('sort');
+    state.sort = sort === 'score' || sort === 'personal' ? sort : 'date';
     if (searchEl) searchEl.value = state.q;
   }
 
@@ -244,6 +315,8 @@ export function initFilter(): void {
       if (!DIMS.includes(type)) return;
       const value = btn.dataset.value ?? '';
       state[type] = state[type] === value ? '' : value;
+      panel?.classList.remove('open');
+      toggle?.setAttribute('aria-expanded', 'false');
       apply();
     });
   }
@@ -294,9 +367,18 @@ export function initFilter(): void {
     if (!id) return;
     if (bm.has(id)) bm.delete(id);
     else bm.add(id);
-    saveSet(LS_BM, bm);
+    void bookmark(id, bm.has(id)).catch(() => {
+      if (signal.aborted) return;
+      const stored = loadSet(LS_BM).has(id);
+      if (stored) bm.add(id);
+      else bm.delete(id);
+      item.classList.toggle('is-bm', stored);
+      apply();
+      if (status)
+        status.textContent = stored ? '已收藏，快照無法儲存。' : '收藏未儲存，請檢查瀏覽器空間。';
+    });
     item.classList.toggle('is-bm', bm.has(id));
-    if (state.bm) apply(); // 收藏篩選中取消收藏 → 即時消失
+    if (state.bm || state.sort === 'personal') apply(); // 收藏篩選中取消收藏 → 即時消失
   }
 
   for (const btn of document.querySelectorAll<HTMLButtonElement>('.bm-btn')) {
@@ -309,16 +391,26 @@ export function initFilter(): void {
   }
 
   // --- 精簡模式 ---
-  if (localStorage.getItem(LS_COMPACT) === '1') document.body.classList.add('compact');
+  try {
+    document.body.classList.toggle('compact', localStorage.getItem(LS_COMPACT) === '1');
+  } catch {
+    /* 儲存空間受限時仍提供篩選 */
+  }
   densityBtn?.addEventListener('click', () => {
     const on = document.body.classList.toggle('compact');
-    localStorage.setItem(LS_COMPACT, on ? '1' : '0');
+    try {
+      localStorage.setItem(LS_COMPACT, on ? '1' : '0');
+    } catch {
+      /* 僅在當頁套用 */
+    }
   });
 
   // --- 鍵盤操作 ---
   let cursor = -1;
   function visibleItems(): HTMLElement[] {
-    return items.filter((i) => !i.hidden);
+    return items
+      .filter((i) => !i.hidden)
+      .sort((a, b) => Number(a.style.order) - Number(b.style.order));
   }
   function moveCursor(delta: number): void {
     const vis = visibleItems();
@@ -339,6 +431,8 @@ export function initFilter(): void {
         if (e.key === 'Escape') (target as HTMLInputElement).blur();
         return;
       }
+      if (e.key === 'Enter' && target.closest?.('button, a, summary, select, [contenteditable]'))
+        return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === '/') {
         e.preventDefault();

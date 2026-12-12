@@ -3,12 +3,16 @@ import Base from '../../layouts/Base.astro';
 import { loadLists } from '../../lists';
 import { formatDate } from '../../utils';
 
+import { suggestionsFor } from '../../research';
+import Links from '../../components/Links.astro';
+
 export async function getStaticPaths() {
+  const suggestions = await suggestionsFor('trending');
   const paths = loadLists().flatMap((d) =>
     d.github.map((e) => ({
       params: { slug: `${d.date}_${e.slug}` },
-      props: { entry: e, date: d.date },
-    }))
+      props: { ...suggestions(d.date + '_' + e.slug), entry: e, date: d.date },
+    })),
   );
   // 同日兩個 repo slugify 後撞名會產生重複路由弄壞 build——與 papers/[slug] 相同的去重防呆
   const seen = new Set<string>();
@@ -43,24 +47,65 @@ const { entry, date } = Astro.props;
     </div>
     <p class="note">內容為收集當日抓取的 repo 描述原文，完整資訊請見 GitHub 原頁。</p>
   </article>
+  <Links heading="延伸閱讀" items={Astro.props.posts} />
+  <Links heading="相關論文" items={Astro.props.others} />
 </Base>
 
 <style>
-  .topnav { margin-bottom: 1.5rem; }
-  .back { font-family: var(--mono); font-size: 0.85rem; color: var(--muted); }
-  .back:hover { color: var(--accent); }
-  .detail-header { border-bottom: 1px solid var(--border); padding-bottom: 1.2rem;
-    margin-bottom: 1.4rem; }
-  .meta-row { display: flex; gap: 0.6rem; font-family: var(--mono); font-size: 0.8rem;
-    color: var(--faint); }
-  .badge { border: 1px solid var(--border-strong); border-radius: 5px; padding: 0 0.4rem;
-    color: var(--accent-2); }
-  h1 { margin: 0.55rem 0 0.85rem; font-size: 1.6rem; overflow-wrap: anywhere; }
-  .src-link { font-family: var(--mono); font-size: 0.82rem; color: var(--muted);
-    word-break: break-all; }
-  .src-link:hover { color: var(--accent); }
+  .topnav {
+    margin-bottom: 1.5rem;
+  }
+  .back {
+    font-family: var(--mono);
+    font-size: 0.85rem;
+    color: var(--muted);
+  }
+  .back:hover {
+    color: var(--accent);
+  }
+  .detail-header {
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 1.2rem;
+    margin-bottom: 1.4rem;
+  }
+  .meta-row {
+    display: flex;
+    gap: 0.6rem;
+    font-family: var(--mono);
+    font-size: 0.8rem;
+    color: var(--faint);
+  }
+  .badge {
+    border: 1px solid var(--border-strong);
+    border-radius: 5px;
+    padding: 0 0.4rem;
+    color: var(--accent-2);
+  }
+  h1 {
+    margin: 0.55rem 0 0.85rem;
+    font-size: 1.6rem;
+    overflow-wrap: anywhere;
+  }
+  .src-link {
+    font-family: var(--mono);
+    font-size: 0.82rem;
+    color: var(--muted);
+    word-break: break-all;
+  }
+  .src-link:hover {
+    color: var(--accent);
+  }
   /* 同 index：長 token 需強制斷行，避免撐爆版面 */
-  .abstract p { line-height: 1.7; overflow-wrap: anywhere; }
-  .none { color: var(--faint); }
-  .note { margin-top: 2rem; color: var(--faint); font-size: 0.8rem; }
+  .abstract p {
+    line-height: 1.7;
+    overflow-wrap: anywhere;
+  }
+  .none {
+    color: var(--faint);
+  }
+  .note {
+    margin-top: 2rem;
+    color: var(--faint);
+    font-size: 0.8rem;
+  }
 </style>

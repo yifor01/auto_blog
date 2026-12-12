@@ -206,3 +206,37 @@ describe('日期跳轉月曆', () => {
     expect($<HTMLButtonElement>('.day-cell[data-jump="2026-10-31"]').disabled).toBe(false);
   });
 });
+
+test('品質排序後鍵盤與畫面順序一致', () => {
+  Element.prototype.scrollIntoView = vi.fn();
+  const second = document.querySelector<HTMLElement>('[data-id=b]')!;
+  second.dataset.score = '98';
+  history.replaceState(ROUTER_STATE, '', '/#sort=score');
+  initFilter();
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'j' }));
+  expect(second.classList.contains('kbd-focus')).toBe(true);
+});
+
+test('個人排序使用追蹤偏好，取消後可還原', () => {
+  localStorage.setItem('apb-follow', '["tooling"]');
+  history.replaceState(ROUTER_STATE, '', '/#sort=personal');
+  initFilter();
+  const order = () => Number(document.querySelector<HTMLElement>('[data-id=b]')!.style.order);
+  expect(order()).toBe(-135);
+  localStorage.removeItem('apb-follow');
+  initFilter();
+  expect(order()).toBe(-55);
+});
+
+test('鍵盤在按鈕上按 Enter 不會開啟之前用 j 選取的文章', () => {
+  Element.prototype.scrollIntoView = vi.fn();
+  const first = document.querySelector<HTMLElement>('[data-id=a]')!;
+  first.innerHTML = '<a class="post-link">文章</a>';
+  const open = vi.spyOn(first.querySelector('a')!, 'click');
+  initFilter();
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'j' }));
+  document
+    .querySelector('button')!
+    .dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  expect(open).not.toHaveBeenCalled();
+});

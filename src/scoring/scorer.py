@@ -9,6 +9,7 @@ import time
 
 from rich.progress import BarColumn, MofNCompleteColumn, Progress, SpinnerColumn, TextColumn, TimeRemainingColumn
 
+from src.evidence import sample, grade
 from src.logger import get_logger
 from src.models import ScoredItem
 from src.utils import claude_code_generate, console, llm_chat, load_config
@@ -16,7 +17,6 @@ from src.utils import claude_code_generate, console, llm_chat, load_config
 _logger = get_logger("scoring.scorer")
 _json_mode = os.environ.get("AUTOPB_LOG_FORMAT", "").lower() == "json"
 
-ABSTRACT_MIN_LEN_FOR_LLM = 50
 
 SCORING_SYSTEM_PROMPT = """你是一位 GenAI 領域的資深研究員和技術部落客。你的任務是評估一篇 AI 相關內容的「部落格寫作價值」。
 
@@ -75,7 +75,8 @@ def _build_item_block(item: ScoredItem) -> str:
 **來源**: {item.item.source_name}
 **機構**: {item.item.organization}
 **作者**: {', '.join(item.item.authors[:5])}
-**摘要**: {item.item.abstract[:1500]}
+**素材等級**: {grade(item.item.abstract)}（A 有方法、結果與限制線索，B 有部分技術資訊，C 事件簡訊。依實際證據評分。）
+**摘要**: {sample(item.item.abstract)}
 **標籤**: {', '.join(item.item.tags)}{signals_str}
 """
 
@@ -346,7 +347,14 @@ def batch_llm_score(
         config = load_config()
 
     llm_top_k = config.get("scoring", {}).get("llm_top_k", 20)
-    candidates = items[:llm_top_k]
+    # 先補足可生成的候選。保留不足額時的規則分數，供 CLI 與既有快取使用。
+    usable, incomplete = [], []
+    for it in items:
+        if grade(it.item.abstract) == "D":
+            incomplete.append(it)
+        else:
+            usable.append(it)
+    candidates = usable[:llm_top_k] or incomplete[:llm_top_k]
     delay = config.get("llm", {}).get("request_delay_seconds", 10)
 
     _logger.info("LLM batch scoring started", extra={"candidate_count": len(candidates), "delay_seconds": delay})
@@ -355,9 +363,9 @@ def batch_llm_score(
     eligible = []
     for item in candidates:
         abstract_len = len(item.item.abstract.strip())
-        if abstract_len < ABSTRACT_MIN_LEN_FOR_LLM:
+        if grade(item.item.abstract) == "D":
             _logger.warning(
-                "Skipping LLM scoring: abstract too short",
+                "Skipping LLM scoring: insufficient evidence",
                 extra={
                     "title": item.item.title[:80],
                     "source": item.item.source.value,

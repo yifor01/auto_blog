@@ -11,7 +11,7 @@ export interface Enrichment {
   trending: number;
   practicality: number;
   blogWorthiness: number;
-  llmScore: number;
+  llmScore: number | null;
   ruleScore: number;
   llmReason: string;
   ruleReasons: string[];
@@ -49,6 +49,11 @@ function cleanTags(tags: unknown): string[] {
   return out;
 }
 
+// 不借用其他日期的評審理由。缺當日資料時隱藏評分。
+export function enrichmentKey(day: string, url?: string) {
+  return day + '|' + normalizeUrl(url);
+}
+
 let cache: Map<string, Enrichment> | null = null;
 
 export function loadEnrichment(): Map<string, Enrichment> {
@@ -76,13 +81,13 @@ export function loadEnrichment(): Map<string, Enrichment> {
       const item = row?.item;
       const url = normalizeUrl(item?.url);
       if (!url) continue;
-      map.set(url, {
+      map.set(enrichmentKey(file.slice(0, 10), url), {
         novelty: row.novelty ?? 0,
         impact: row.impact ?? 0,
         trending: row.trending ?? row.relevance ?? 0,
         practicality: row.practicality ?? 0,
         blogWorthiness: row.blog_worthiness ?? 0,
-        llmScore: row.llm_score ?? 0,
+        llmScore: row.llm_score ?? null,
         ruleScore: row.rule_score ?? 0,
         llmReason: row.llm_reason ?? '',
         ruleReasons: Array.isArray(row.rule_reasons) ? row.rule_reasons : [],

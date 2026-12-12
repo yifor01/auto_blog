@@ -3,19 +3,37 @@ import Base from '../../layouts/Base.astro';
 import { loadLists } from '../../lists';
 import { formatDate } from '../../utils';
 
+import { suggestionsFor, paperCard } from '../../research';
+import Links from '../../components/Links.astro';
+
 export async function getStaticPaths() {
+  const suggestions = await suggestionsFor('papers');
   const paths = loadLists().flatMap((d) => [
     ...d.papers.hf.map((e) => ({
       params: { slug: `${d.date}_${e.slug}` },
-      props: { title: e.title, url: e.url, abstract: e.abstract, date: d.date,
-               badge: `👍 ${e.upvotes} upvotes`, sourceName: 'HuggingFace Daily Papers',
-               authors: e.authors },
+      props: {
+        ...suggestions(d.date + '_' + e.slug),
+        title: e.title,
+        url: e.url,
+        abstract: e.abstract,
+        date: d.date,
+        badge: `👍 ${e.upvotes} upvotes`,
+        sourceName: 'HuggingFace Daily Papers',
+        authors: e.authors,
+      },
     })),
     ...d.papers.others.map((e) => ({
       params: { slug: `${d.date}_${e.slug}` },
-      props: { title: e.title, url: e.url, abstract: e.abstract, date: d.date,
-               badge: e.citation_count > 0 ? `📖 ${e.citation_count} citations` : '',
-               sourceName: e.source_name, authors: e.authors },
+      props: {
+        ...suggestions(d.date + '_' + e.slug),
+        title: e.title,
+        url: e.url,
+        abstract: e.abstract,
+        date: d.date,
+        badge: e.citation_count > 0 ? `📖 ${e.citation_count} citations` : '',
+        sourceName: e.source_name,
+        authors: e.authors,
+      },
     })),
   ]);
 
@@ -28,6 +46,7 @@ export async function getStaticPaths() {
 }
 
 const { title, url, abstract, date, badge, sourceName, authors } = Astro.props;
+const note = paperCard(date, url);
 ---
 
 <Base title={`${date} · ${title}`} description="每日論文精選">
@@ -42,38 +61,111 @@ const { title, url, abstract, date, badge, sourceName, authors } = Astro.props;
         {badge && <span class="badge accent">{badge}</span>}
       </div>
       <h1>{title}</h1>
-      {authors && authors.length > 0 && (
-        <p class="authors">作者：{authors.slice(0, 8).join(', ')}</p>
-      )}
+      {
+        authors && authors.length > 0 && (
+          <p class="authors">作者：{authors.slice(0, 8).join(', ')}</p>
+        )
+      }
       <a class="src-link" href={url} target="_blank" rel="noopener">
         🔗 {url} ↗
       </a>
     </header>
+    {
+      note && (
+        <section>
+          <h2>研究卡 · 依論文摘要整理</h2>
+          <>
+            <h3>研究問題</h3>
+            <p>{note.problem}</p>
+          </>
+          <>
+            <h3>方法與差異</h3>
+            <p>{note.method}</p>
+          </>
+          <>
+            <h3>結果與比較基準</h3>
+            <p>{note.result}</p>
+          </>
+          <>
+            <h3>重現條件</h3>
+            <p>{note.replication}</p>
+          </>
+        </section>
+      )
+    }
     <div class="abstract">
       {abstract ? <p>{abstract}</p> : <p class="none">（來源未提供摘要）</p>}
     </div>
     <p class="note">內容為收集當日抓取的摘要原文。</p>
   </article>
+  <Links heading="延伸閱讀" items={Astro.props.posts} />
+  <Links heading="開源專案" items={Astro.props.others} />
 </Base>
 
 <style>
-  .topnav { margin-bottom: 1.5rem; }
-  .back { font-family: var(--mono); font-size: 0.85rem; color: var(--muted); }
-  .back:hover { color: var(--accent); }
-  .detail-header { border-bottom: 1px solid var(--border); padding-bottom: 1.2rem;
-    margin-bottom: 1.4rem; }
-  .meta-row { display: flex; flex-wrap: wrap; gap: 0.6rem; font-family: var(--mono);
-    font-size: 0.8rem; color: var(--faint); }
-  .badge { border: 1px solid var(--border-strong); border-radius: 5px; padding: 0 0.4rem;
-    color: var(--muted); }
-  .badge.accent { color: var(--accent-2); }
-  h1 { margin: 0.55rem 0 0.5rem; font-size: 1.6rem; overflow-wrap: anywhere; }
-  .authors { margin: 0 0 0.85rem; color: var(--muted); font-size: 0.82rem; }
-  .src-link { font-family: var(--mono); font-size: 0.82rem; color: var(--muted);
-    word-break: break-all; }
-  .src-link:hover { color: var(--accent); }
+  .topnav {
+    margin-bottom: 1.5rem;
+  }
+  .back {
+    font-family: var(--mono);
+    font-size: 0.85rem;
+    color: var(--muted);
+  }
+  .back:hover {
+    color: var(--accent);
+  }
+  .detail-header {
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 1.2rem;
+    margin-bottom: 1.4rem;
+  }
+  .meta-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    font-family: var(--mono);
+    font-size: 0.8rem;
+    color: var(--faint);
+  }
+  .badge {
+    border: 1px solid var(--border-strong);
+    border-radius: 5px;
+    padding: 0 0.4rem;
+    color: var(--muted);
+  }
+  .badge.accent {
+    color: var(--accent-2);
+  }
+  h1 {
+    margin: 0.55rem 0 0.5rem;
+    font-size: 1.6rem;
+    overflow-wrap: anywhere;
+  }
+  .authors {
+    margin: 0 0 0.85rem;
+    color: var(--muted);
+    font-size: 0.82rem;
+  }
+  .src-link {
+    font-family: var(--mono);
+    font-size: 0.82rem;
+    color: var(--muted);
+    word-break: break-all;
+  }
+  .src-link:hover {
+    color: var(--accent);
+  }
   /* 同 index：舊資料的摘要可能是無空白長字串，需強制斷行 */
-  .abstract p { line-height: 1.7; overflow-wrap: anywhere; }
-  .none { color: var(--faint); }
-  .note { margin-top: 2rem; color: var(--faint); font-size: 0.8rem; }
+  .abstract p {
+    line-height: 1.7;
+    overflow-wrap: anywhere;
+  }
+  .none {
+    color: var(--faint);
+  }
+  .note {
+    margin-top: 2rem;
+    color: var(--faint);
+    font-size: 0.8rem;
+  }
 </style>

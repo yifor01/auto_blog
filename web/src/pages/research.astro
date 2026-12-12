@@ -1,0 +1,173 @@
+---
+import Base from '../layouts/Base.astro';
+import Nav from '../components/Nav.astro';
+import Links from '../components/Links.astro';
+import { articles, events, weekly } from '../research';
+const all = await articles();
+const end = all[0]?.day ?? new Date().toISOString().slice(0, 10);
+const weeks = Array.from({ length: 4 }, (_, i) =>
+  weekly(all, new Date(Date.parse(end) - 7 * i * 86400000).toISOString().slice(0, 10)),
+).filter((w) => w.current.length);
+const groups = events(all);
+const names = Array.from(new Set(all.flatMap((a) => a.topics))).sort();
+---
+
+<Base title="研究週報 · Daily AI Blog">
+  <Nav active="research" />
+  <h1>研究週報</h1>
+  <p>以最新收錄日回看四週。主題可重疊，篇數反映本站報導量，並非市場占比。</p>
+  <div class="chips">{names.map((t) => <a href={'/topics/' + t}>{t}</a>)}</div>
+  <div class="chips">
+    {
+      weeks.map((w) => (
+        <a href={'#week-' + w.end}>
+          {w.from.slice(5)} – {w.end.slice(5)}
+        </a>
+      ))
+    }
+    {groups.length > 0 && <a href="#events">多來源追蹤 ↓</a>}
+  </div>
+  {
+    weeks.map((w) => (
+      <section id={'week-' + w.end}>
+        <h2>
+          {w.from} — {w.end.slice(5)}
+        </h2>
+        <p>
+          {w.current.length} 篇 · 收錄 {new Set(w.current.map((p) => p.day)).size} 天 · 前週收錄{' '}
+          {new Set(w.prior.map((p) => p.day)).size} 天
+        </p>
+        {w.rising && (
+          <article class="rise">
+            <strong>報導占比增幅最大 · {w.rising.topic}</strong>
+            <p>
+              在至少兩個來源提到的主題中，這一類從前週 {w.rising.previous.length} / {w.prior.length}{' '}
+              篇增至 {w.rising.posts.length} / {w.current.length} 篇，增加 {w.rising.change}{' '}
+              個百分點。
+            </p>
+            <a href={w.rising.posts[0].href}>{w.rising.posts[0].title}</a>
+            <p>{w.rising.posts[0].summary}</p>
+          </article>
+        )}
+        {w.trends.slice(0, 5).map((t) => (
+          <details>
+            <summary>
+              {t.topic} · {t.sources} 個來源 · 本週 {t.posts.length} 篇 ／ 前週 {t.previous.length}{' '}
+              篇
+            </summary>
+            <Links heading="本週進展" items={t.posts.slice(0, 3)} summaries />
+            <Links heading="前週脈絡" items={t.previous.slice(0, 2)} />
+            <a href={'/topics/' + t.topic}>閱讀完整時間線 →</a>
+          </details>
+        ))}
+        <Links heading="本週必讀" items={w.highlights} summaries />
+        <Links
+          heading="可動手測試的工具與方法"
+          items={w.current
+            .filter((p) => /開源|實作|開放權重|部署/.test(p.title + p.summary))
+            .slice(0, 3)}
+          summaries
+        />
+        <Links
+          heading="仍待釐清的限制"
+          items={w.current
+            .filter((p) => p.limit)
+            .slice(0, 2)
+            .map((p) => ({ ...p, summary: p.limit }))}
+          summaries
+        />
+        {w.trends.some((t) => t.previous.length > 0) && (
+          <p>
+            下週追蹤 ·{' '}
+            {w.trends
+              .filter((t) => t.previous.length)
+              .slice(0, 3)
+              .map((t) => (
+                <a href={'/topics/' + t.topic}>{t.topic}　</a>
+              ))}
+            關注新結果是否在相同資料集、成本與基準下重現。
+          </p>
+        )}
+      </section>
+    ))
+  }
+  <h2 id="events">多來源追蹤</h2>
+  {!groups.length && <p>目前沒有可對照的事件。</p>}
+  {
+    groups.map((g) => (
+      <article id={'event-' + g.id}>
+        <small>
+          {g.day} · {new Set(g.posts.map((p) => p.source)).size} 個來源
+        </small>
+        <h3>{g.title}</h3>
+        {g.note ? (
+          <div>
+            <h4>交叉比對</h4>
+            <p>{g.note.findings}</p>
+            <h4>差異與限制</h4>
+            <p>{g.note.differences}</p>
+            <h4>編輯建議</h4>
+            <p>{g.note.next_step}</p>
+          </div>
+        ) : (
+          <small>依同日、同版本彙整，請比對各來源的測試條件。</small>
+        )}
+        {g.posts.map((p, i) => (
+          <p>
+            <a href={p.href}>
+              [{g.note?.indices[i] ?? i + 1}] {p.source} · {p.title}
+            </a>
+            <br />
+            {p.summary}
+          </p>
+        ))}
+      </article>
+    ))
+  }
+</Base>
+<style>
+  .rise {
+    border-left: 3px solid var(--accent-cyan);
+    padding: 1rem;
+    background: var(--surface);
+    margin: 1rem 0;
+  }
+  section,
+  article {
+    border-top: 1px solid var(--border-strong);
+    margin: 2.5rem 0;
+    padding-top: 1rem;
+    overflow-wrap: anywhere;
+  }
+  article:target,
+  section:target {
+    border-color: var(--accent-cyan);
+  }
+  .chips {
+    display: flex;
+    gap: 0.6rem;
+    flex-wrap: wrap;
+    margin: 1rem 0;
+  }
+  .chips a,
+  details {
+    background: var(--surface);
+    padding: 0.35rem 0.7rem;
+    border-radius: 0.5rem;
+    font-size: 0.9rem;
+  }
+  details {
+    margin: 0.3rem 0;
+  }
+  summary {
+    cursor: pointer;
+  }
+  h4,
+  small {
+    color: var(--accent-cyan);
+  }
+  p {
+    color: var(--muted);
+    white-space: pre-line;
+  }
+</style>
