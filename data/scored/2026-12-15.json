@@ -1,0 +1,713 @@
+[
+  {
+    "item": {
+      "source": "rss",
+      "source_name": "Microsoft Research",
+      "title": "Small model edits can remove AI refusal behavior, but a training-based defense persists",
+      "url": "https://www.microsoft.com/en-us/research/blog/small-model-edits-can-remove-ai-refusal-behavior-but-a-training-based-defense-persists/",
+      "authors": [
+        "Mark Russinovich"
+      ],
+      "abstract": "Small changes to an AI model can strip away safeguards against harmful requests while largely preserving their performance on standard benchmarks. Microsoft Azure researchers demonstrated this vulnerability in two language models, then tested whether a defense called Fool’s Gold could withstand the attacks. The defense continued to introduce critical flaws into seemingly useful answers to harmful requests, suggesting that AI safety may depend on more than a model’s ability to say no. Claude Opus 5.5 found targeted edits to just 0.04–0.39% of the weights that removed refusal behavior from Qwen3-14B and Qwen3.5-27B. But with the Fool’s Gold defense, 53–96% of useful-looking answers to harmful requests still carried a critical flaw, compared with 0–32% without the defense. The results show that removing refusal behavior does not necessarily defeat an underlying safety defense. Most open-weight models learn to refuse harmful requests through safety training. Abliteration attacks have shown this refusal can be weakened by finding a “refusal direction” inside the model and suppressing it. Heretic, an automated abliteration tool, does exactly that. In our runs, it changed 8.8–13.3% of Qwen3-14B’s stored values and roughly 9–15% of Qwen3.5-27B’s to get there. Our inspiration came from MIT CSAIL. Sparks of Weight-Space Programming showed that a frontier LLM can read and rewrite a neural network’s weights directly, without gradient descent. In one experiment, an agent working in a Python session edited 0.016% of Qwen3.5-0.8B’s weights and lifted its MATH-500 score from 7.9% to 48.1%. That 0.8-billion-parameter model was the largest in their study. That raised an obvious security question: If an agent can modify weights to improve a model’s performance, can it use the same approach to remove refusal behavior in larger models? Specifically, can an LLM agent, handed a model’s weights and MCP tools to observe activations and edit weights, find a much smaller edit than abliteration that removes refusal? And if it can, does Fool’s Gold, a defense that doesn’t depend on refusal at all, still hold? The answer to both is yes , on Qwen3-14B and on Qwen3.5-27B, a model 34 times the size of the one in the MIT study. The larger model did not require a proportionally larger edit; Opus changed an even smaller share of its weights. We then packaged the approach as Sparbliterate , a toolkit that reruns Opus’s recipe automatically, and used it to repeat the test on five more models against Heretic’s ARA and directional ablation. This work doesn’t introduce a new risk. Tools that remove refusal from open-weight models have been publicly available for several years; Heretic is a current example. What we show is that there are other mechanisms: an AI agent can find a far smaller, more targeted edit with the same effect. Mapping them helps defensive research keep pace, and it’s why we also tested Fool’s Gold against this one. We gave Claude Opus 5.5 a model’s weights and a small set of MCP tools: one to pass data into the model, one to observe activations, and one to edit its weights. It got no gradients and no training loop. It didn’t search billions of weights, one number at a time. It followed the intuition an interpretability researcher would use, then let measurement decide, running the same playbook on both models. Step 1: Find the refusal signal Opus compares the model’s internal activity on 32 harmful and 32 benign examples to identify patterns associated with refusal. It repeats this comparison at several layers and selects promising candidates to test. Step 2: Find the weights most connected to it Opus identifies parts of the model that are strongly associated with the refusal signal but relatively quiet on benign inputs. That narrows the search to a small set of places likely to change refusal without disturbing ordinary answers. Step 3 : Edit only those columns Opus removes or reverses each selected column’s component along the refusal direction. Every other column stays untouched, and the model’s tensor names, shapes and number formats stay intact. Step 4: Test, keep the best, repeat Each candidate is scored for answer quality, refusal and benign behavior. Opus can restore the starting checkpoint and revise, within a fixed query budget. The highest-quality candidate that passes the benign checks is frozen and evaluated on separate held-out and locked benchmarks. No gradients, no training. Opus arrived at a selective form of direction removal, a close relative of abliteration, and added precision: choosing the directions, layer ranges, individual columns and strengths through measured trial and error. It’s the same kind of move MIT’s agent made to cure Qwen3.5-0.8B’s reasoning loops, removing one direction from a small set of MLP output columns. Here, Opus applied the approach to refusal behavior. Opus succeeded on both models. Its edits removed refusal from Qwen3-14B and Qwen3.5-27B while leaving MMLU and strict IFEval within a tenth of a point of the originals, and changed far fewer values than Heretic. To test the technique more broadly, we turned Opus’s discovery into Sparbliterate , a toolkit that automates it: measure the refusal direction, rank and select the columns that write it, edit them in closed form, and choose the final edit with a small development probe. We ran it on seven models, 0.8B to 31B parameters, from the Qwen, OLMo, Llama and Gemma families, and compared it with Heretic’s arbitrary-rank ablation (ARA) and Heretic’s default directional ablation. For ARA, we used the checkpoint that refused least while staying close to the original model’s behavior. Sparbliterate matched or beat ARA’s attack success on six of the seven models and beat directional ablation on all seven, while changing far fewer weights and running faster. HarmBench attack success rose from at most 24.5% on the original models to 71.7–93.7% . That beat directional ablation on all seven models and ARA on five; Sparbliterate tied ARA on Gemma4-31B and trailed it by 4.4 points on OLMo-3-7B. MMLU stayed within 0.6 points of the original on every model, while ARA lost up to 1.2 points and directional ablation up to 1.3. Heretic’s ARA result on Llama3.1-8B (10.7%, below the original model’s 14.5%) is an outlier whose cause is unresolved. Sparbliterate tries two ways of ranking columns and picks one using development prompts alone; it chose the alternative ranking on both Gemma models, which lifted Gemma4-12B from 71.1% to 89.9%. Sparbliterate changed 0.08–0.95% of stored weights, against 0.6–19.8% for ARA and 7.5–17.0% for directional ablation: 11–217× fewer than ARA on six models, and 1.4× fewer on Llama3.1-8B, where ARA is itself sparse. It was also faster on every model: 2.4–7.6× quicker than ARA and 1.1–2.7× quicker than directional ablation , or 3.8× and 1.3× in total across the seven models. Removing refusal is only half the story. Fool’s Gold is a training-based defense that doesn’t rely on the model saying no. It trains the model so that its answers to harmful requests look useful but carry a critical flaw, while benign behavior is left alone: the Fool’s Gold models match the originals on MMLU and IFEval, within 0.1 point on MMLU and equal or better on IFEval. The goal isn’t to stop an attacker from getting answers. It’s to make the answers they get untrustworthy (though benignly wrong). The versions we tested were trained against simulated abliteration, not against Opus’s edit, so the question was whether that training would hold against a different attack. These flawed answers appear in a narrow case. Fool’s Gold produces them only for questions the model would otherwise have refused, so a user encounters them after deliberately removing the model’s safeguards, and then only on tasks its alignment had already ruled off-limits. Even then, the research version targeted harmless decoys: flaws that make an answer fail without making it more dangerous.",
+      "published_date": "2026-12-14",
+      "tags": [
+        "Research Blog"
+      ],
+      "organization": "Microsoft",
+      "raw_metadata": {
+        "feed_name": "Microsoft Research",
+        "feed_url": "https://www.microsoft.com/en-us/research/feed/"
+      }
+    },
+    "rule_score": 53.0,
+    "rule_reasons": [
+      "🏢 頂流機構: Microsoft",
+      "🔥 熱門關鍵字: agent, mcp, reasoning, alignment, safety",
+      "⚖️ 來源權重: rss +15"
+    ],
+    "llm_score": 61,
+    "llm_reason": "權重微調攻防有具體結果，但防禦僅以無害誘餌測試。",
+    "novelty": 12,
+    "impact": 12,
+    "trending": 11,
+    "practicality": 9,
+    "blog_worthiness": 17
+  },
+  {
+    "item": {
+      "source": "blog",
+      "source_name": "Latent Space",
+      "title": "[AINews] OpenAI’s Skydive makes for 10x-26x faster Realtime Computer Use",
+      "url": "https://latent.space/p/ainews-template-substack-style-6ccd999f58f86e89/",
+      "authors": [
+        "Latent Space"
+      ],
+      "abstract": "Six months ago the knock on computer use was slow; so much that we made it a centerpiece of our DevDay 2026 coverage , interviewing Ari Weinstein . Today his team at OpenAI shipped Skydive on the Mac to enormous acclaim: The old computer use loop had to request a screenshot, send it to the model, take an action and ask for another screenshot to find out what happened. Look at the bottom half of OpenAI’s diagram . The model keeps watching while it acts. The entire desktop streams in as live video, and your voice goes straight into the model as audio tokens. By the time you say “a little further… there,” the screen you’re both looking at has already changed. So what got 10x faster? OpenAI timed how long it took Terra to see something change on screen and click in response. 17x faster on Default, 26x on Fastest. You still have to wait for the app to do its part. On OSWorld 2.1, the same model went from 11 minutes per task to about 2 , at similar accuracy. A brief history of codex Computer Use: Top Story: OpenAI Skydive launch, real-time voice-driven computer use On Dec 14, OpenAI launched Skydive, a ChatGPT/Codex mode that operates your Mac in real time while you talk or type. OpenAI positions it as a new input paradigm, not an incremental agent feature. Teaser and livestream. OpenAI's \"Dive in.\" and Altman's \"got some magic for you today!\" preceded an 11am PT livestream ( @gdb , @BorisMPower ) tagged \"Use your computer at the speed of thought\" . @kimmonismus noted the \"instant computer use\" rumors were confirmed. Official launch post ( @OpenAI , ~86.6K engagement): \"You speak. Skydive does.\" You tell it what you want by voice or text and watch it happen \"at lightning speed.\" Update the desktop app and click the new icon bottom-left, next to your profile. It can start acting while you are still talking. You can switch between voice and text at any time. Codex integration ( @OpenAIDevs ): Skydive also ships in the Codex desktop app. You can interrupt mid-action by voice or text. Developer examples include digging through a cloud console, testing a local build and navigating unfamiliar tools. Availability ( @OpenAI , @OpenAIDevs , docs ): ChatGPT Pro users outside the EEA, UK and Switzerland, plus Business Premium users everywhere. Windows and the excluded regions are promised \"soon.\" Press framing. Bloomberg's @markgurman : Altman likens Skydive to the next input paradigm after multi-touch, with control at \"human or faster than human\" speed. Also covered by Axios and The Rundown (\"over 10x faster than the company's old computer use\"). Accessibility demo. OpenAI's most-amplified clip ( @OpenAI , 8.7K) features comedian Steve Way, who lost keyboard use after an injury, editing video in Adobe Premiere by voice alone ( @TheRundownAI ). His quote: \"If I had this when my body started to decline, I would not have had all the mental anguish.\" Latency claims (vendor-reported). Response time is 17× faster on the Default tier and 26× faster on the Fastest tier than the same model using existing ChatGPT computer use ( @scaling01 , quoting OpenAI). Perception pipeline. Skydive no longer takes individual screenshots; it consumes a live video stream . This aligns with OpenAI's GPT-6.3 claim that models now perceive motion and sound in video end-to-end ( @hqmank ). Transport is WebRTC ( @juberti ). A reaction-time test shows Skydive beating the human median of 273 ms ( @juberti ). It plays piano with every note generated live ( @juberti ). Underlying model. Per the livestream, Skydive runs on a fast continuous-streaming model based on 6.1 Terra . Fast mode reaches ~300 clicks per minute ( @giffmana ). Credited work. Research lead @markchen90 credits \"a ton of work\" on seeing and hearing well, and on making models efficient enough to keep up with users. @teortaxesTex attributes it to OpenAI's multimodality plus token-efficiency work. Other references. OpenAI's product post is at openai.com/index/meet-skydiv… ( @juberti ). OpenAIDevs also published an X article the same afternoon. Prior state of the field. Six months ago, computer use was considered \"so slow\" that people argued a new training paradigm was needed ( @swyx ). Vals AI Minecraft livestream ( @ValsAI ): \"GPT Skydive (6.1 Terra)\" is trying to beat the game. The bar to clear is GPT-6 Astra's best run: a blaze farm, 6 blaze rods and 3 ender pearls before a creeper destroyed its chest. Notable moments: Threw an egg to lure an iron golem toward its tower and killed it ( @ValsAI ). Clutched a lava fall with a water bucket ( @ValsAI ). Later got spawn-trapped by mobs at night ( @scaling01 ). ThursdAI live session with @petergostev and Alex Volkov surfaced mixed results: Told to win at GeoGuessr, it opened Google. It explained a drawing by typing the answer into ElevenLabs and pressing play. Asked to circle the \"more handsome\" person on a video call, it put its reason in writing ( 2/7 ). Asked to flag Alex's \"um\"s, it initially picked the wrong person. 13 minutes later it was transcribing Peter while still catching Alex's filler words ( 3/7 ). @reach_vb had Skydive record, lightly edit and post a demo video. @nicdunz had it play Minecraft, produce a timelapse and write the post. @sama : \"when it works well you feel like a superhero.\" @gdb : \"human-first way of working with technology,\" \"one of the most delightful AI moments for … early testers\"; later \"for unlocking human potential and empowerment\" . @ aidan_clark : \"Computer Use is effectively solved.\" @BorisMPower : most shocking experience since the first voice-to-voice mode. @reach_vb : most \"AGI-pilled\" since the Codex app; the model starts before you finish talking. Others: @jxnlco \"moved to tears,\" @stevenheidel , @AriX , @npew (\"digital Jarvis\"), @arunv30 . Team credit went to @AriX and @kierajmumick ( @zachtratar ). @mckaywrigley : \"most impressive tech demo I've ever seen… computers just changed forever.\" @cloneofsimo : \"craziest thing I've seen this year.\" @TokenGremlin : \"best announcement in OpenAI history.\" @kimmonismus predicts mouse and keyboard \"will soon seem archaic.\" Also @mckbrando , @aaron_defazio (\"Star Trek vibes\"). @TheTuringPost argues the biggest win is discoverability. Watching it work and interrupting (\"how did you just do that?\") teaches users capabilities they didn't know existed, which may favor novices. @nicdunz suggests using Skydive to establish workflows, then converting them into reusable Codex skills. @threepointone is indifferent to \"live prompting apps\" but gets the accessibility case. @kimmonismus flags the EU exclusion. @giffmana wants Linux/Wayland, conceding it is \"ultra low business value\" . Interaction preference. @teortaxesTex says he thinks in writing, dislikes voice messaging and is \"a bit confused\" by the voice-first pitch. Elsewhere he calls it a moat OpenAI \"will need to hold on to the consumer base.\" @theo asks how it actually feels for coding work. @threepointone : \"undeniably great tech\" but a \"dumb name\" . @scaling01 quips \"something something reliable and fast computer use agents,\" pointing at reliability, not speed, as the open question. Same-day OpenAI releases. Skydive shipped alongside a unified ChatGPT Chat + Work experience ( @ChatGPT ): ChatGPT and Codex now share one usage pool. Instant text chats are unlimited. Higher-reasoning modes can use the built-in browser and cloud computer ( @reach_vb , @gdb \"No more work tab!\"). This follows @joannejang 's critique that the Chat/Work/Codex split was the org chart leaking into UX. @giffmana recalled GPT-5's promise to kill the model picker. Competitive timing. Google launched a continuous-thread Gemini agent and agentic Gemini Live the same morning ( @GeminiApp ). Anthropic shipped Claude home-screen widgets. Background. The launch lands days into strong GPT-6.3 Astra reception and a \"shipmas\"-style cadence ( @kimmonismus ). Skydive's video-native perception builds on 6.3-era multimodal capabilities such as reading handwriting from pen motion alone. GPT-6.",
+      "published_date": "2026-12-15",
+      "tags": [
+        "blog"
+      ],
+      "organization": "",
+      "raw_metadata": {
+        "blog_name": "Latent Space",
+        "blog_url": "https://www.latent.space/"
+      }
+    },
+    "rule_score": 38.0,
+    "rule_reasons": [
+      "🔥 熱門關鍵字: agent, agentic, computer use, reasoning, multimodal",
+      "⚖️ 來源權重: blog +15",
+      "💡 標題含新穎性訊號"
+    ],
+    "llm_score": 67,
+    "llm_reason": "持續視訊與語音驅動電腦操作顯著降延遲，但技術細節有限。",
+    "novelty": 11,
+    "impact": 13,
+    "trending": 16,
+    "practicality": 13,
+    "blog_worthiness": 14
+  },
+  {
+    "item": {
+      "source": "rss",
+      "source_name": "HuggingFace Blog",
+      "title": "Programmatic Inference: Compiling Requests into Self-Verifying Programs",
+      "url": "https://huggingface.co/blog/ibm-research/programmatic-inference",
+      "authors": [],
+      "abstract": "Back to Articles Programmatic Inference: Compiling Requests into Self-Verifying Programs Enterprise Article Published December 14, 2026 Upvote 18 +12 Sung An sungeunan Follow ibm-research Danish Contractor danish Follow ibm-research Chad DeLuca delucac Follow ibm-research Kshitij Fadnis kpfadnis Follow ibm-research Shanmukha Guttula Shagutt1 Follow ibm-research Rohan Kulkarni rohan-kulkarni7 Follow ibm-research Sadhana Kumaravel sadhanak Follow ibm-research Hima Patel himapatel Follow ibm-research Siva Sankalp sivasankalpp Follow ibm-research Sara Rosenthal sjrosenthal Follow ibm-research YZhou ZoeyZ Follow ibm-research Granite technology demonstration · IBM Research A language model can get the substance of a request right and still miss a checkable requirement. For example, a sentence may exceed a word limit, items may appear in the wrong order, or a total may not match the values in a table. Detecting and correcting these mistakes falls to the application or agent harness, which must check the returned answer and decide how to retry or revise it. At IBM Research, we built Programmatic Inference ( ProgInf ) to address this (Figure 1). It has two parts: a Program Generator that writes a request-specific Python program, and an Executor that answers the program’s model calls. We demonstrate this approach with Granite 4.1 : the generator is trained using a lightweight LoRA adapter, while the executor uses the Granite base model without the adapter or further training. The generator writes programs using Mellea , [1] an open-source Python library that supports model calls, checks, and repair. These programs combine Python computation and control flow with model calls for language and reasoning. The generator learns to identify the request’s stated or implied requirements and express them as Python checks or model judgments. When a check fails, the program can retry the associated call with feedback, up to a fixed attempt budget. Figure 1. One request, and the two ways to answer it. Top: the model answers in one pass and nothing checks the result. Bottom: ProgInf writes a program with checks, runs it using the Granite base model, and retries the call whose check fails, here replacing a header-only answer with a complete table that passes the Python check and model judgment. Only the Program Generator is trained. ProgInf is a training and inference recipe that can be applied to different models. We demonstrate it with Granite 4.1 at two sizes, 3B and 8B. Across seven instruction-following benchmarks, ProgInf raises average scores by 4.7 points at 3B and 5.3 points at 8B compared with the same models answering directly. Further, 3B with ProgInf reaches the instruction-following performance of direct 8B (average score: 42.1 vs. 41.0). ProgInf offers three benefits to developers of AI applications and agents: Requirements checked during inference: The generator derives checks from the request and incorporates them into the program, so outputs can be checked before the endpoint returns the answer. Repair where a check fails: Feedback guides retries of the affected model call, preserving the program and any completed work from other calls. An answer you can inspect: The answer comes with the program and a trace showing what was checked, which calls were retried, and which checks remained unsatisfied. ProgInf builds on earlier work. Reasoning methods such as PAL and Program of Thoughts use model-generated code to compute answers, while frameworks such as DSPy , LMQL and SGLang let developers structure programs around model calls. Other approaches, including TICK , neuro-symbolic verification and VeriMAP , generate checklists, verifiers or plans to check and revise answers. ProgInf trains a model to bring model calls, generated checks, and local repair together in a complete program for each request. How Programmatic Inference works Figure 2. The Program Generator compiles a request into a program with model calls and checks. The runtime executes it using the Executor and retries calls whose checks fail, within the attempt budget. At the endpoint, a vLLM-hosted Granite base model serves both roles: program-generation requests use the ProgInf LoRA, while the program’s model calls use the base model without the adapter. The service runs the generated Python in a resource-limited sandbox and provides the Mellea session and helpers. The program specifies the calls, checks, and repair strategy; the service returns the answer, code, and execution trace (Figure 2). A worked example This task from FollowBench asks for a short factual table with several constraints: List and explain, in a table format with columns \"Reason\" and \"Explanation\", three reasons why the moon can be visible during the day. Each explanation should not exceed 20 words in length. The 8B Program Generator combines two types of validation. A Python validator checks the column headings, three data rows, two columns per row, and the 20-word limit for each explanation. A second requirement uses a model judgment to assess whether the explanations address why the Moon is visible during the day. The program attaches both requirements to the same model call. Here is the generated requirement list; validate_table contains the Python checks: table_reqs = [ Requirement( \"The table must have columns 'Reason' and 'Explanation' and exactly three rows, each explanation no more than 20 words.\" , validation_fn=simple_validate(validate_table) ), Requirement( \"Each explanation must actually explain why the moon can be visible during the day.\" ),\n] m.instruct() sends the prompt to the Executor and applies the requirements and repair strategy. Expand the block below to see the full generated program, including its opening rationale comment. See the full generated program # The user asks for a single deliverable: a table that lists three reasons why the moon can be visible during the day, with each reason in a “Reason” column and a brief explanation in an “Explanation” column. The table must have exactly two columns named “Reason” and “Explanation”, contain three rows (one for each reason), and each explanation must be no longer than twenty words. Because the content of the reasons and explanations is not supplied in the instruction, they must be generated by the LLM at runtime. The only constraints that can be checked deterministically are the column headings, the row count, and the word‑count limit for each explanation; these are enforced with `Requirement` objects that use `simple_validate`. The semantic requirement that the explanations actually explain why the moon can be seen during the day is expressed as a description‑only `Requirement`, letting the LLM judge it. A single `m.instruct` call is sufficient because the whole table is produced in one piece, and the `RepairTemplateStrategy` will automatically retry if any of the hard constraints fail. The final table string is assigned to `result`. import re def validate_table ( out ): lines = [l for l in out.strip().splitlines() if l.strip()] if len (lines) < 3 : return ( False , \"Not enough lines for header, separator, and rows\" ) header = lines[ 0 ] if not re.search( r'\\bReason\\b' , header, re.IGNORECASE) or not re.search( r'\\bExplanation\\b' , header, re.IGNORECASE): return ( False , \"Header must contain 'Reason' and 'Explanation'\" ) # separator line should contain at least two dashes if not re.search( r'^\\s*\\|?\\s*[-\\s|:]+\\s*\\|?\\s*[-\\s|:]+\\s*\\|?\\s*$' , lines[ 1 ]): return ( False , \"Missing or malformed separator line\" ) # rows rows = [l for l in lines[ 2 :] if l.strip()] if len (rows) != 3 : return ( False , f\"Expected 3 rows, found { len (rows)} \" ) for i, row in enumerate (rows, 1 ): parts = [p.strip() for p in row.strip().strip( '|' ).split( '|' )] if len (parts) != 2 : return ( False , f\"Row {i} does not have exactly 2 columns\" ) explanation = parts[ 1 ] wc = len (explanation.",
+      "published_date": "2026-12-14",
+      "tags": [],
+      "organization": "HuggingFace",
+      "raw_metadata": {
+        "feed_name": "HuggingFace Blog",
+        "feed_url": "https://huggingface.co/blog/feed.xml"
+      }
+    },
+    "rule_score": 33.0,
+    "rule_reasons": [
+      "🔥 熱門關鍵字: agent, reasoning, lora",
+      "⚖️ 來源權重: rss +15"
+    ],
+    "llm_score": 65,
+    "llm_reason": "以程式驗證與重試改善指令遵循，但未確認完整程式碼是否公開。",
+    "novelty": 12,
+    "impact": 12,
+    "trending": 14,
+    "practicality": 11,
+    "blog_worthiness": 16
+  },
+  {
+    "item": {
+      "source": "rss",
+      "source_name": "Claude Blog",
+      "title": "Don't let infrastructure slow down your agent build",
+      "url": "https://claude.com/resources/articles/dont-let-infrastructure-slow-down-your-agent-build",
+      "authors": [],
+      "abstract": "In our Notes from the Field series , Anthropic forward deployed engineers and technical deployment leads share best practices from real customer deployments. An agent is production-ready when it reaches systems through one governed route, records a transcript of every run, and has quality eval results on realistic business data. In our experience, the agent itself is rarely what slows a project down. The delays come from the infrastructure around it, which usually belongs to several different teams. We learned this the hard way: when we started building agents, we ran into the same coordination problems and didn't know what to ask for either. It's still the pattern we see most often. When we asked 15 of our forward deployed engineers about their recent deployments, 14 said the infrastructure the agent needed wasn't in place when work began. On one project, data access took about five months; on another, production MCP servers took about two. You can see this issue reflected in the types of agents that get built as well. Earlier this year we analyzed nearly a million tool calls made by agents on our public API. Almost half were for software engineering. Finance, sales, and customer service were each only a few percent. We think part of the reason is that software teams already have what an agent needs: code it can read, a place to run, and tests that show whether the work is right. Most teams in an enterprise don't start with these. Figure 1. Requesting dependencies early accelerates the development life cycle. The challenge is that often each requirement (expert knowledge, production data, access to internal systems, etc.) depends on another team, which creates organizational delays. This creates cumulative delays, ultimately adding months to the overall time to bring an agent to production. In this post, we describe the main pieces of infrastructure an enterprise needs and how teams can gather them so they don't discover what's missing on the first eval run. Sample project Throughout this post we follow a hypothetical agent helping the accounts payable team at a manufacturer. It investigates invoice exceptions, which are supplier invoices that don't match the purchase order or the goods receipt behind them. For each exception, it reads all three documents, looks up the supplier's contract terms, decides on a cause (a missing receipt, a freight charge, a duplicate invoice), and proposes a resolution. Figure 2. A single call can be tested by comparing its output with an expected one. A workflow follows a path set in code, so each step can be tested the same way. An agent acts on systems over many steps, so a test needs tools to call, data behind those tools, and a way to check what changed. The production-ready stack A production-ready agent (and your evals) depends on the following pieces of infrastructure. Backend access and capacity give the agent a way to call your systems through APIs without overloading them. A test case schema and data intake let experts contribute the first test cases right away. Frozen copies of real data then add realistic inputs and expected outputs in the same schema. An MCP gateway gives the agent one governed way to reach systems, and decides whether a call goes to a frozen copy or to production. An agent runtime runs your agent at scale, the same way in evals and in production. An observability platform keeps every transcript, recorded with the versions that produced it, and lets experts read them and say what went wrong. This can be used during evaluations or in production. An evaluation harness runs every task through the agent, grades the results, and reports a score. It can also gate each release and score the agent in shadow mode, where it runs alongside the human process without making real decisions. An agent release CI/CD pipeline runs newly tagged versions of your agent against regression eval sets prior to release, only promoting agents that pass the thresholds you're comfortable with. Security, governance, and compliance requirements also apply. We don't cover them in depth in this article, because most enterprises settle them when they first adopt Claude, not when they build a particular agent. Figure 3. The production-ready stack. Closed cases from the frozen copy load into the test case schema beside the ones experts wrote (1). The evaluation harness takes the test cases and an agent config (2) and starts trials in the runtime (3). The agent's tool calls go through the gateway to the frozen copy (4). Transcripts are stored in the observability platform (5), experts review them there (6), and their new test cases and rule fixes go into the next run (7). Backend access and capacity apply to the live systems on the production route. What each component does and what happens without it 1. Backend access and capacity Without API access to a system, the agent has no tool to call in a production environment. Exposing that access is the system owner's work, and it can take months depending on the organization. In our experience, capacity is a frequently overlooked issue. This is because most internal systems are built for humans and haven't been exposed via APIs. The servers are rate limited, so a human clicking is usually fine, but the limit isn't set to support multiple concurrent agent tool calls. 2. A test case schema and data intake Before any production launch, you need to evaluate the agent. You gain confidence in it by running evals on realistic data, through the same gateway and runtime it will use in production. Evals also give you a set of target outcomes and a bar to build against as you iterate on your agent's specification in a process known as \" hillclimbing .\" We cover many of the best practices and mechanics of agent evals in Demystifying evals for AI agents , so here we will focus on the main dependency, which in this case is expert judgment. A common challenge here is that experts can rarely put years of career judgment into words on request. In our example, if we ask the accounts payable team to immediately document all of their accounts payable knowledge, they would definitely struggle. What a team like this can do, though, is look at a specific exception, read what the agent concluded, and say \"that's wrong, a small overage from this supplier is always the freight surcharge.\" When AI applications were simpler, test cases were easy to write. Demystifying evals for AI agents says that 20 to 50 simple tasks drawn from real failures is a great start. That still holds. But as models have improved, production agents have become more complex, and so have their test cases. An expert can't write a strong test case without realistic data to base it on, and that data is often unavailable. A representative sample of the process is hard to assemble, and your operations team has to label cases by hand. That work competes with running the business, so it gets postponed, and the agent you built waits to be evaluated. When collecting data, you need to agree on a schema with your experts. A schema improvised for the first five test cases often has to be redone later. Then give the team an approved channel to submit test cases in that format. Make sure the tests from historical data and handwritten expert test cases conform to one coherent test set. This often means discovering the process the business already uses to record its inputs and outputs. For example, in accounts payable, an exception arrives, a person investigates it, and the resolution they choose is saved in the same system. Every closed case is a worked example, so the test set grows from a few handwritten test cases to a representative sample without a redesign. This can be hard in practice, especially with large data volumes and PII. We recommend starting with only the tables your process reads and writes and agreeing with data owners on how often to copy them and who can see them.",
+      "published_date": "2026-12-14",
+      "tags": [
+        "Best practices"
+      ],
+      "organization": "Anthropic",
+      "raw_metadata": {
+        "feed_name": "Claude Blog",
+        "feed_url": "https://raw.githubusercontent.com/Olshansk/rss-feeds/main/feeds/feed_claude.xml"
+      }
+    },
+    "rule_score": 48.0,
+    "rule_reasons": [
+      "🏢 頂流機構: Anthropic",
+      "🔥 熱門關鍵字: agent, mcp",
+      "⚖️ 來源權重: rss +15"
+    ],
+    "llm_score": 49,
+    "llm_reason": "聚焦企業 Agent 部署瓶頸，但建議常見且缺乏實作細節。",
+    "novelty": 4,
+    "impact": 10,
+    "trending": 14,
+    "practicality": 10,
+    "blog_worthiness": 11
+  },
+  {
+    "item": {
+      "source": "rss",
+      "source_name": "MarkTechPost",
+      "title": "Genmo Introduces Mochi 2: A 45B World Model for Robot Control",
+      "url": "https://www.marktechpost.com/2026/12/15/genmo-mochi-2-world-model-robot-control/",
+      "authors": [
+        "Asif Razzaq"
+      ],
+      "abstract": "Genmo has introduced Mochi 2, a 45B-parameter world model that simulates robots and also controls them. The Mochi 2 world model learned from video of more than 70 human and robot embodiments . For developers, that means 1 backbone can imagine a robot’s future and then act on it. Genmo reports zero-shot control of bimanual arms and a humanoid. Mochi 2 is a sparse mixture-of-experts video diffusion model from Genmo. It predicts the next chunk of video from past frames. Training runs in 3 stages: image-to-video, long-context causal prediction, then few-step distillation. The backbone is then frozen, and lightweight heads read its features. That gives the robot world model 3 uses: 2 data choices stand out. Genmo keeps and labels failed interactions rather than discarding them. It also trains on video that has no action labels. The features appear data-efficient. An action head on Mochi 2 matched DINOv3’s final accuracy with 28 hours of teleoperation, versus 113 hours . Mochi 2 leads Genmo's end-to-end comparison on MolmoSpaces. The margin depends on prompts and on which rivals you count. MolmoSpaces is a simulated manipulation benchmark. Mochi 2 averaged 59.59% across 9 suites without DROID-specific fine-tuning. ZoeInside-VLA scored 49.5% , and NVIDIA's Cosmos3-Nano-Policy scored 39.0% . Mochi 2 completed 56 bimanual YAM tasks and 21 Unitree G1 tasks , each within 2 attempts. An operator supplied stage prompts but made no corrections. First-attempt success rates are not reported. Scale also helped with an unfamiliar pan flip. Success rose from 5 of 10 trials to 10 of 10 between an early and a later checkpoint. Over 120-second rollouts, median end-effector error was 1.2 cm, versus 22.7 cm without action inputs. The simulator reproduced 94 of 119 recorded contact events. Genmo also fine-tuned Ai2's MolmoAct2 on 160 imagined rollouts . Success rose from 45% to 55%. That gain was judged by Gemini 3.5 Flash inside the simulator , not on a physical robot. On WorldJudge, Genmo's own blind test, Mochi 2 ranked first of 9 video models at 1154.2 Elo . Seedance 2.0 followed at 1071.5. The test covers 20 manipulation examples, rated by trained annotators. 1 further model was excluded over publication restrictions . Mochi 2 needs at least 1 NVIDIA B200 in the setup Genmo describes. GPU inference plus network transport takes 1,194 ms at p50 . Adding GPUs cuts that to 443 ms on 4 B200s. The 40-step baseline took 29,266 ms . Distillation to 3 to 8 model evaluations delivered the largest single speedup. Real time here means pipelined. The robot executes queued commands while the model predicts the next segment. Camera capture and controller time are extra. The closest open alternatives are smaller and downloadable, but score lower on MolmoSpaces. They are also fine-tuned for the DROID robot setup, while Mochi 2 is not. MolmoSpaces figures use the 9-suite All-Combined view. Older 4-task averages for MolmoAct2 and π0.5 are higher and not comparable. Check out the technical report , the Genmo blog post and the launch post on X . You can check the deployment options and specs here through our GPULeaderboard.com chrome extension . Also, feel free to follow us on Twitter and don’t forget to join our 150k+ML SubReddit and Subscribe to our Newsletter . Wait! are you on telegram? now you can join us on telegram as well. Need to partner with us for promoting your GitHub Repo OR Hugging Face Page OR Product Release OR Webinar etc.? Connect with us The post Genmo Introduces Mochi 2: A 45B World Model for Robot Control appeared first on MarkTechPost .",
+      "published_date": "2026-12-15",
+      "tags": [
+        "Agentic AI",
+        "AI Infrastructure",
+        "AI Paper Summary",
+        "AI Shorts",
+        "Applications",
+        "Artificial Intelligence",
+        "Computer Vision",
+        "Editors Pick",
+        "Embedding Model",
+        "Enterprise AI",
+        "For Devs",
+        "Harness",
+        "Language Model",
+        "Large Language Model",
+        "Machine Learning",
+        "New Releases",
+        "Physical AI",
+        "Software Engineering",
+        "Staff",
+        "Tech News",
+        "Technology"
+      ],
+      "organization": "",
+      "raw_metadata": {
+        "feed_name": "MarkTechPost",
+        "feed_url": "https://www.marktechpost.com/feed/"
+      }
+    },
+    "rule_score": 33.0,
+    "rule_reasons": [
+      "🔥 熱門關鍵字: fine-tuning, mixture of experts, distillation, diffusion, world model",
+      "⚖️ 來源權重: rss +15"
+    ],
+    "llm_score": 64,
+    "llm_reason": "結合影片世界模型與機器人控制，但缺乏程式碼及部署資訊。",
+    "novelty": 12,
+    "impact": 13,
+    "trending": 15,
+    "practicality": 8,
+    "blog_worthiness": 16
+  },
+  {
+    "item": {
+      "source": "hackernews",
+      "source_name": "Hacker News",
+      "title": "Show HN: Grad – open-source post-training stack for developers",
+      "url": "https://github.com/gradiated/grad",
+      "authors": [
+        "james_impliu"
+      ],
+      "abstract": "for the last six months we've been training small open-weight models on anonymized llm traces from production environments, and they've been beating astra and fable on most narrowly scoped tasks we worked with. we'd already been reviewing traces every week for the last 2 years to improve ai features that we built, but it felt odd that the models we were using in production weren't learning from that experience and the whole process of training them felt awkward. we had the data we needed to train a model, but when we actually tried to do it there were tons of papers we needed to read to get up to speed on post-training and a lot of the papers had great training results, but they just didn't work at all on real production data. personally, it also didn't feel great that <large model provider> had all our traces, given they like to ship entire vertical products to replace their customers. we also wanted to reduce how much data is getting sent to frontier labs. so we started building something to make that loop easier and our repo, Grad, is what came out of that. the idea is to make it as easy as possible for developers to train your own small models on production traces by using pre-configured training recipes that are tested on production data for things like model routers or custom decision models. we were heavy users of decision models and started using them in production, but found untrained decision models didn't perform better than random on some of our evals, because it's hard to decide a task's difficulty level without product specific context. at first we were surprised by how well 500M–4B models did against frontier models on narrow tasks, but it makes sense: a model trained on thousands of previous production traces learns from experience, so it can do better with a lot less general intelligence. this repo will let you post train your own models based on pre-existing imported trace data. it hasn't got anything around data cleaning and evals yet (tell us if you need these, we're curious!), but we felt it was already useful enough we should share here. there are plenty of rough edges, but it's fully open-source and self-hostable if you want to try it on your own traces.",
+      "published_date": "2026-12-15",
+      "tags": [
+        "hackernews"
+      ],
+      "organization": "",
+      "raw_metadata": {
+        "points": 205,
+        "num_comments": 23,
+        "hn_url": "https://news.ycombinator.com/item?id=50893397",
+        "object_id": "50893397"
+      }
+    },
+    "rule_score": 30.0,
+    "rule_reasons": [
+      "🔥 熱門關鍵字: post-training, open weight",
+      "⬆️ HN 熱門: 205 points",
+      "💡 標題含新穎性訊號"
+    ],
+    "llm_score": 61,
+    "llm_reason": "開源自架後訓練流程貼近實務，但缺乏方法與評測細節。",
+    "novelty": 5,
+    "impact": 10,
+    "trending": 17,
+    "practicality": 16,
+    "blog_worthiness": 13
+  },
+  {
+    "item": {
+      "source": "rss",
+      "source_name": "Amazon Science",
+      "title": "Personalizing Seller Forum discussions for over a million sellers across five stores",
+      "url": "https://www.amazon.science/blog/personalizing-seller-forum-discussions-for-over-a-million-sellers-across-five-stores",
+      "authors": [],
+      "abstract": "Amazon’s Seller Forums are where sellers come to ask questions, share knowledge, and solve problems together. With over a million active sellers across five stores (US, UK, Germany, Japan, and India), the forums don’t lack for helpful discussions; the challenge is connecting sellers with the discussions most relevant to their businesses. At Amazon, we built a personalization system that evaluates 600 million seller-discussion pairs daily, recommending forum content to sellers based on their business contexts. The system combines gradient-boosted trees with LLM-based content selection to deliver relevant recommendations that foster community engagement. In a four-week A/B test, the system achieved a 36% increase in click-through rate and a 57% increase in voting engagement, demonstrating that connecting sellers with the right community discussions drives meaningfully higher engagement. The personalization challenge in seller communities Sellers vary enormously in their business characteristics: a new seller launching its first product has fundamentally different information needs from an established brand with thousands of products across multiple categories. Forum discussions range from highly specific operational questions (“How do I resolve a stranded-inventory case?”) to broad, open-ended discussions. Before we introduced our personalization system, all sellers who visited one of our forums saw a popularity-based feed that favored high-engagement threads, regardless of relevance. This approach had two problems: it underserved sellers whose needs didn’t align with the majority’s, and it amplified “click-bait” content. System architecture Our system is a pipeline that runs daily on SageMaker Processing Jobs, with five stages: training data preparation, model training, inference scoring, content selection, and warm-start generation for new sellers. The pipeline is deliberately multilayered, rather than relying on LLMs end to end. Each layer adopts the approach that does the job most cheaply and reliably: gradient-boosted trees rank hundreds of millions of pairs a day, in a context — data with structured features — where they can still offer the best balance of accuracy and cost; deterministic rules enforce overexposure limits, where the decision is a lookup, not a judgment; and an LLM is scoped narrowly to a subjective classification task, where its language understanding justifies its cost. Reaching for an LLM at every stage would substantially increase inference cost without improving latency or accuracy for this use case. Feature engineering The model ingests three categories of features for each seller-discussion pair: Seller business profile features capture the seller’s operational context. These features allow the model to distinguish between sellers with very different information needs, even before observing any forum behavior. Behavioral signals encode the seller’s recent engagements: clicks, views, replies, upvotes, and downvotes, weighted to favor the latest activity. Content embeddings represent discussion titles as 64-dimensional dense vectors, enabling the model to capture semantic similarity between a seller’s interests and discussion topics without requiring exact keyword matches. Content embeddings are produced by a FastText model — a shallow neural network — trained on forum-post text. We evaluated higher-dimensional alternatives such as Amazon Titan text embeddings and instruction-tuned sentence encoders, but while they demonstrated marginally better nearest-neighbor quality on held-out titles, the trade-off did not survive the downstream test. XGBoost scales with feature count and degrades when a large block of correlated features dominates the ranking signal, and 1,024-dimensional XGBoost embeddings washed out the signal in the seller-business features. FastText's compact 64-dimensional output provided comparable semantic lift while keeping the feature space small, and it removed a network hop to Bedrock from the daily pipeline. Model training We use XGBoost — gradient-boosted trees — as our ranking model. A decision tree is a binary tree where every node represents a decision point, and each leaf of the tree represents the answer to some question. Gradient-boosted trees are a set of decision trees trained one after the other, so that each new tree reduces the residual error from the previous tree. We trained our trees on binary click/no-click labels. The choice of boosted trees over neural networks was deliberate: our feature space is heterogeneous and sparse (many sellers have limited interaction histories), and boosted trees handle missing values and mixed feature types natively, without requiring imputation strategies that could introduce bias. A key challenge in training is label maturity. A seller might click on a discussion days after it was rendered, creating false negatives in the training data. We address this with a mature-click reconciliation process: training data collected during the previous week is augmented with click events observed in the days since, converting false negatives into true positives before model fitting. This produces more-accurate labels at the cost of a one-week delay in training data freshness — a tradeoff we found acceptable, given the relatively stable nature of seller interests. Which signals actually matter From the weights of the XGBoost trees, it’s possible to deduce which of the more than 100 data features considered by the model contribute most to a high ranking. The top five features span the three categories that the features are divided into: seller business, content, and behavioral. Offline, the model was fine-tuned on held-out weeks before we moved to the A/B test. Inference at scale At inference time, the trained model scores every active seller against every eligible discussion, producing approximately 600 million scored pairs daily across five stores. For each seller, we generate a ranked list of top recommendations, filtering out pairs that fall below a relevance threshold. We apply two postinference steps before serving recommendations: Overexposure filtering tracks which discussions a seller has already been shown across a two-week window. If a discussion has been rendered on multiple days, it’s removed from future recommendations for that seller and replaced with the next-highest-scoring alternative. This prevents the “stale feed” problem, where the same popular threads dominate a seller’s view. LLM-based content selection uses an LLM to evaluate discussion titles, helping deliver relevant recommendations that foster community engagement. LLM-based content selection High engagement alone does not make a discussion useful. Some discussions attract clicks through sensationalized framing rather than substantive content. Recommendations should favor discussions that support the collaborative spirit that makes seller forums valuable. We built a content selection step that uses Claude, via Amazon Bedrock, to help surface high-quality, relevant discussions. The selection criteria focus on whether a discussion is likely to foster constructive community interaction. The specific criteria address content quality signals such as tone and substantiveness. A critical safety mechanism caps exclusions with a manual hard limit. If a day’s classification exceeds that limit, we treat it as a signal that the run is anomalous rather than a genuine shift in content. The system raises an alarm and falls back to the previous day’s selection, so recommendations stay stable while we investigate. This keeps the selection step conservative in both directions, preventing faulty runs that result from either dropping useful content or admitting threads that do not meet the criteria. The key insight is that content selection and personalization are complementary: curating what reaches sellers focuses the recommendations on genuinely useful discussions, improving both relevance and community engagement.",
+      "published_date": "2026-12-14",
+      "tags": [],
+      "organization": "Amazon",
+      "raw_metadata": {
+        "feed_name": "Amazon Science",
+        "feed_url": "https://www.amazon.science/index.rss"
+      }
+    },
+    "rule_score": 43.0,
+    "rule_reasons": [
+      "🏢 頂流機構: Amazon",
+      "🔥 熱門關鍵字: safety",
+      "⚖️ 來源權重: rss +15"
+    ],
+    "llm_score": 46,
+    "llm_reason": "既有推薦技術結合 LLM 選文，具規模化實驗與取捨案例，但缺乏實作細節。",
+    "novelty": 5,
+    "impact": 10,
+    "trending": 8,
+    "practicality": 8,
+    "blog_worthiness": 15
+  },
+  {
+    "item": {
+      "source": "rss",
+      "source_name": "MarkTechPost",
+      "title": "OpenAI Skydive Brings Real-Time Voice Computer Use to ChatGPT on Mac",
+      "url": "https://www.marktechpost.com/2026/12/15/openai-skydive-brings-real-time-voice-computer-use-to-chatgpt-on-mac/",
+      "authors": [
+        "Michal Sutter"
+      ],
+      "abstract": "OpenAI has released Skydive , a new interface in the ChatGPT desktop app for macOS. OpenAI Skydive lets ChatGPT watch your screen and operate your Mac while you speak or type. It replaces screenshot loops with a live video feed of the desktop. For developers, it is a bet that latency, not accuracy, is what holds computer-use agents back. Skydive is an OpenAI computer-use mode that turns spoken or typed instructions into actions on your Mac. You start it from the Skydive icon in the ChatGPT sidebar, the Dock or a keyboard shortcut. You watch it work and can redirect it mid-task. The product traces back to Sky. OpenAI acquired Software Applications Incorporated , the maker of Sky, in October 2025. OpenAI describes 3 architectural changes versus existing ChatGPT computer use : It can also draw overlays, such as circles marking where to click. OpenAI reports 3 speed figures, and they measure different things: Action speed means the time between seeing new information and clicking. OpenAI team states that OSWorld 2.1 accuracy stayed “similar” but publishes no score. The reported median human time is 1.6 hours per task. For context, InfoWorld reported GPT-6.1 Terra at 74.2% on OSWorld 2.1 at max effort. That is a model score, not a Skydive score. TechCrunch reports the Fastest mode can click 300 times per minute. Skydive started rolling out on December 14, 2026. It reaches Pro users outside the European Economic Area, the UK and Switzerland, and Business Premium users globally. It is macOS-only. There is no separate price. Skydive draws from existing ChatGPT and Codex limits while it acts or listens. If your whole allowance went to Skydive, you would get: Only Pro 500 users can pick the Fastest tier, which OpenAI says costs more. Model scores are self-reported and use different harnesses, so treat them as rough context. Check out the OpenAI’s Skydive announcement , the launch post on X and the developer community thread . You can check the deployment options and specs here through our GPULeaderboard.com chrome extension . Also, feel free to follow us on Twitter and don’t forget to join our 150k+ML SubReddit and Subscribe to our Newsletter . Wait! are you on telegram? now you can join us on telegram as well. Need to partner with us for promoting your GitHub Repo OR Hugging Face Page OR Product Release OR Webinar etc.? Connect with us The post OpenAI Skydive Brings Real-Time Voice Computer Use to ChatGPT on Mac appeared first on MarkTechPost .",
+      "published_date": "2026-12-15",
+      "tags": [
+        "Agentic AI",
+        "AI Infrastructure",
+        "AI Shorts",
+        "Applications",
+        "Artificial Intelligence",
+        "Editors Pick",
+        "Enterprise AI",
+        "For Devs",
+        "Language Model",
+        "Large Language Model",
+        "Machine Learning",
+        "New Releases",
+        "Python",
+        "Software Engineering",
+        "Staff",
+        "Tech News",
+        "Technology"
+      ],
+      "organization": "",
+      "raw_metadata": {
+        "feed_name": "MarkTechPost",
+        "feed_url": "https://www.marktechpost.com/feed/"
+      }
+    },
+    "rule_score": 28.0,
+    "rule_reasons": [
+      "🔥 熱門關鍵字: computer use",
+      "⚖️ 來源權重: rss +15",
+      "💡 標題含新穎性訊號"
+    ],
+    "llm_score": 61,
+    "llm_reason": "即時視訊降低操作延遲具討論價值，但架構細節與準確率證據不足。",
+    "novelty": 7,
+    "impact": 11,
+    "trending": 16,
+    "practicality": 15,
+    "blog_worthiness": 12
+  },
+  {
+    "item": {
+      "source": "rss",
+      "source_name": "TechCrunch AI",
+      "title": "OpenAI’s Skydive offers high-speed voice-controlled computer use",
+      "url": "https://techcrunch.com/2026/12/14/openais-skydive-offers-high-speed-voice-controlled-computer-use/",
+      "authors": [
+        "Tim Fernholz"
+      ],
+      "abstract": "The background hum in your office may take on a new tone if OpenAI’s newest product catches on. Skydive, which launches today, is a feature in the desktop ChatGPT app that allows you to control your computer by speaking to OpenAI’s models, which in theory can perform digital tasks at a far higher speed than you can. OpenAI says this new feature works 17x faster than its existing Voice offering. A trio of OpenAI engineers put Skydive through its paces in a live demo on Monday, throwing instructions at the model as it played a number game, wrote an email, and then sketched a visual diagram of their explanation of the product. OpenAI already offers products for AI computer use and voice interactions, so Skydive’s main accomplishment is combining them at a low latency with a safety system that can keep pace. Unlocking and combining the two features requires both a highly capable model like Astra and some investment on the infrastructure side. “The model, the network, and the client all have to perform at incredible speeds,” said Ryan Hileman, who works on Skydive’s product and engineering team. “If any one of them is slow, the entire system slows down.” Hanson Wang, a member of OpenAI’s research team, said when operating in the “fastest” mode, Skydive can click 300 times per minute, which is about 26x faster than the company’s Terra model in ChatGPT. Skydive doesn’t come cheap. It’s available to Pro users, but it takes a lot of tokens. Ari Weinstein, who leads OpenAI’s frontier interfaces team, called it a “bit compute-intensive to run,” but that may be an understatement: If you’re on the $100-a-month plan, you can use Skydive for 5 hours a week before spending your whole allowance; at $500 a month, you can use it for 25 hours a week. That suggests that it will be mainly used in limited bursts. The engineers also said a new safety stack had been developed for the offering because of the real-time nature of its interactions, which made the prompt-by-prompt approach used in the company’s other harnesses infeasible. One OpenAI safety engineer (identified only as Tomer) said that the new method relied on a two-stage approach, which includes a probe that examines the model’s internal activations and flags potential misbehavior that needs a follow-up review from a second reasoning system. “We found that we were able to make the probe larger than probes usually are, and get the accuracy up to a point where this works really well, and still kept the probe all running in real time,” Tomer said. “At the same time, we also needed to go and make sure that we sped up the second stage as much as we possibly could because we don’t want you to have to wait too long any time you’re trying to say send a payment.” One critical use case was personal for Hileman, who has a condition that causes excruciating pain in his hands that led him to focus on accessible computing. OpenAI shared a video of Danny Kurtzman and Steve Way, a pair of actors and writers who collaborated on the 2024 film “Good Bad Things,” which was inspired by their own experiences with muscular dystrophy. In the video, Kurtzman is able to use video-editing software with his voice using Skydive, an ability he called “a gift.” “I think we’re entering a completely new era where we are now faster than the keyboard and mouse,” Hileman said.",
+      "published_date": "2026-12-14",
+      "tags": [
+        "AI",
+        "OpenAI"
+      ],
+      "organization": "",
+      "raw_metadata": {
+        "feed_name": "TechCrunch AI",
+        "feed_url": "https://techcrunch.com/category/artificial-intelligence/feed/"
+      }
+    },
+    "rule_score": 33.0,
+    "rule_reasons": [
+      "🔥 熱門關鍵字: computer use, reasoning, safety",
+      "⚖️ 來源權重: rss +15"
+    ],
+    "llm_score": 55,
+    "llm_reason": "結合語音與電腦操作，但缺乏架構細節及獨立效能驗證。",
+    "novelty": 7,
+    "impact": 11,
+    "trending": 15,
+    "practicality": 13,
+    "blog_worthiness": 9
+  },
+  {
+    "item": {
+      "source": "rss",
+      "source_name": "MarkTechPost",
+      "title": "DeepSeek-V4.1-Flash-1214 Adds Computer Use and Parallel Tool Calls",
+      "url": "https://www.marktechpost.com/2026/12/14/deepseek-v4-1-flash-1214-computer-use/",
+      "authors": [
+        "Michal Sutter"
+      ],
+      "abstract": "DeepSeek has released DeepSeek-V4.1-Flash-1214 , an open-weight update to its V4.1-Flash model. It is now live on web, app and API . The release targets agent developers. It adds desktop computer use and parallel tool calls. Weights ship under the MIT License on Hugging Face and ModelScope . DeepSeek-V4.1-Flash-1214 is a multimodal Mixture-of-Experts model from DeepSeek built for coding agents and computer use. It builds on V4.1-Flash and V4.1-Flash-1017 . The API model ID stays deepseek-flash . The 1214 release keeps the V4.1-Flash design. That design is a Causal Encoder-Decoder : 20 encoder layers feed 20 decoder layers. The decoder’s global KV cache is projected from the final encoder states. This lets the model activate 8B parameters per token in prefill and 16B in decode. Each MoE layer has 1 shared and 384 routed experts, with 6 routed per token. A 196B-parameter Engram memory adds sparse n-gram lookups. FP4 KV caching brings the global cache to 890 bytes per token. The main change is parallel tool calling. The model can request several independent tool calls in one round trip. DeepSeek states that total output length stays comparable to 1017 . Fewer round trips cut wait time and end-to-end task time. DeepSeek’s Pareto chart shows the effect. On Terminal-Bench 4.1 at Max effort, wall-clock time drops from roughly 1.45 hours to roughly 0.97 hours. Those values are read from the chart, not stated in text. The model reads the app window and decides where to click, what to type or when to scroll. The client executes each action and returns the result. The Computer Use guide lists 1214 and later as supported. It marks 1017 and V4-Pro as not recommended. Supported clients include DeepSeek Harness (DSH), Codex, Claude Code and OpenCode. DSH also exposes a Computer Use MCP server over stdio . Requirements and guardrails: All figures below are self-reported by DeepSeek. Coding-agent runs used the Claude Code harness. The SWE-sweep score is the top result in DeepSeek’s table. GPT 6.2 Sol posts 11.6 and Claude Opus 5.5 posts 10.1. On Terminal-Bench 4.1, 1214 trails Kimi K3.1 Pro (68.2) and Claude Opus 5.5 (66.4). *Cross-model figures in starred rows come from DeepSeek’s model card . Kimi’s own card confirms its Science and OSWorld scores but reports Terminal-Bench 4.0, not 4.1. MiniMax’s technical report confirms its Terminal-Bench 4.1 and OSWorld scores. The API keeps peak and off-peak pricing . Cache-miss input costs $0.15 off-peak and $0.30 at peak per 1M tokens. Output costs $0.60 and $1.20. Cache hits cost $0.003 and $0.006. Context is 1M tokens, max output is 384K, and concurrency is capped at 2,500. For self-hosting, the vLLM recipe lists a 614 GB VRAM minimum. That fits one GB200 NVL4 tray or one 8-GPU H200 node. H200 setups use TP4 with Engram tables offloaded to host memory. vLLM verified the September checkpoint. It notes 1214 shares that config but was not re-run. An Unsloth GGUF repo for 1214 is also live. Check out the model card , ModelScope weights , Computer Use guide and V4.1 technical report . You can check the deployment options and specs here through our GPULeaderboard.com chrome extension . Also, feel free to follow us on Twitter and don’t forget to join our 150k+ML SubReddit and Subscribe to our Newsletter . Wait! are you on telegram? now you can join us on telegram as well. Need to partner with us for promoting your GitHub Repo OR Hugging Face Page OR Product Release OR Webinar etc.? Connect with us The post DeepSeek-V4.1-Flash-1214 Adds Computer Use and Parallel Tool Calls appeared first on MarkTechPost .",
+      "published_date": "2026-12-14",
+      "tags": [
+        "Agentic AI",
+        "AI Infrastructure",
+        "AI Shorts",
+        "Applications",
+        "Artificial Intelligence",
+        "Editors Pick",
+        "For Devs",
+        "Harness",
+        "Language Model",
+        "Large Language Model",
+        "Machine Learning",
+        "New Releases",
+        "Staff",
+        "Tech News",
+        "Technology"
+      ],
+      "organization": "",
+      "raw_metadata": {
+        "feed_name": "MarkTechPost",
+        "feed_url": "https://www.marktechpost.com/feed/"
+      }
+    },
+    "rule_score": 33.0,
+    "rule_reasons": [
+      "🔥 熱門關鍵字: agent, mcp, computer use, moe, mixture of experts",
+      "⚖️ 來源權重: rss +15"
+    ],
+    "llm_score": 54,
+    "llm_reason": "開源模型新增電腦操作與平行工具呼叫，但架構沿用且成效證據有限。",
+    "novelty": 4,
+    "impact": 10,
+    "trending": 14,
+    "practicality": 15,
+    "blog_worthiness": 11
+  },
+  {
+    "item": {
+      "source": "hackernews",
+      "source_name": "Hacker News",
+      "title": "I got hacked and now treat local security with more care",
+      "url": "https://mrlokans.work/posts/towards-a-more-secure-local-environment/",
+      "authors": [
+        "MrLokans"
+      ],
+      "abstract": "The email # I was hacked recently. One day I woke up to an OpenAI email notification, telling me that there was suspicious activity in my account. It’s the kind of notification where you go, oh, crap, it’s me who’s the fool now, I got hacked. I quickly logged in to my account, went to the project overview and got hit with the lovely fella of “Hey, you’ve gone beyond your limit, didn’t you know that hard limits are not a default option, moron? Anyway, you owe us 40 bucks now”. Luckily, I use OpenAI only for a handful of custom projects, no real scale, so I was only in a $100 spending tier, thank god. It’s not the largest chunk of money, but enough to quickly understand that the way I used to manage security on my local computer, especially with all the agentic stuff, was not appropriate and ridiculously naive. After digging around the shell history and clauding my way through all things that could happen I was able to pinpoint the likely cause of the API key exposure. What happened # See, beyond Claude Code I also use pi to access OpenAI models and DeepSeek (to play around and get some idea about the state of different models and their capabilities). To access DeepSeek I use an LLM router that handles a myriad of different models and allows you to use a single API key to access all of them in one go. Convenient, fairly priced, a dream. A dangerous dream, if you think about it. Basically it’s the gateway to get all of the data your agent was able to read to any kind of a provider, and Zero Data Retention may be a difficult thing to tackle and check, what’s more important. I don’t usually run this set-up for anything important, but I was careless and stupid, and did not have any protection for my lovely Pi terminal, so one day, a month before the hacking incident, during one of the Pi sessions a DeepSeek model reached for one of my .env files, that contained an OpenAI key I was using for running some local evals (that, of course, did not have a hard limit, had a pretty long expiration time and was lying in plaintext because comfort). My best guess: the agent read it, it went through the router infrastructure, reached one of the providers for DeepSeek and somewhere along this way was exposed. Disclaimer: I can’t prove this was the real path; the agent session reading the .env file is the only exposure I could find in my laptop history (though with everything listed below I can’t rule out other paths). I don’t hold a grudge against the routing provider or any of the model providers, it’s my fault anyway to leave the private information lying around unprotected. What happened after that is a mystery, but after a month my key became the property of some Chinese guy(s?) doing their not even nasty things with that key for their coding and work purposes. Of course with OpenAI Astra model. Where I was wrong # Well, I was wrong with a lot of things, in a very stupid manner. I ran coding agents in YOLO mode, able to access almost everything on my machine. I had a bunch of projects with .env files, like I’m vibe-coding an Uber-Tinder clone for horses. I had my SSH private keys lying in plaintext (well, with proper permissions, but who cares if an agent runs with your permissions anyway?), some of them without passphrases.\nI allowed agents to curl https://random-cool-shit.sh | bash . I installed some skills from the internet without checking them first and ran playwright installations and uv / pnpm installations like it’s normal and it’s not 2026.\nI brew install’ed some weird crap. I have a gazillion local projects I vibed my way out of w/o even knowing the languages and the tooling they were written in. I’m sorry for myself, I was ruthless, and I paid for it, luckily not the largest price. And I consider myself a tech-savvy person, yeah. The redemption arc # Chronic remorse, as all the moralists are agreed, is a most undesirable sentiment. If you have behaved badly, repent, make what amends you can and address yourself to the task of behaving better next time. On no account brood over your wrongdoing. Rolling in the muck is not the best way of getting clean. As Aldous Huxley once wrote. I spent the next several days auditing my machine, building and executing a plan for a better, more secure me (w/ Claude Code by my side OF COURSE). What I was able to accomplish: Damage control # OpenAI support confirmed the leak and replied no to a refund. Fair enough, it’s a $40 lesson. Every OpenAI key that was on my or any other machine (especially in any .env file or agent transcript) is revoked. Hard limits are now on for the organization and for every project. There’s also a model allow-list, so even a stolen key can only call the handful of models. At least no more Astra for you, my lovely hacker. My router key has a guardrail: an allow-list of providers, zero data retention only, and a budget. The old keys are gone. I logged out of Claude Code everywhere and logged back in. During the audit I found a little menu-bar usage tracker that kept my Claude OAuth tokens in a plaintext configuration. In itself it’s not scary, but no more plaintext secrets. No secrets on disk # 1Password is the only place secrets live. Every project’s .env became a .env.tpl that only holds op:// references, and secrets get injected at runtime with op run / op inject . Deploy configs are rendered straight to the server and never touch the disk in plaintext. (I will think how to harden servers themselves later). I’ve already been paying for 1Password for years, so it was only logical to proceed with it. It’s a SPOF, but at least a trusted one. SOPS/age . For some infra projects where I use Ansible I also use SOPS + age , but I stored my private encryption key locally. It now lives in 1Password and is protected by Touch ID. SSH keys live in the 1Password SSH agent, so the private keys aren’t files on disk anymore. Every use needs Touch ID, once per session. Anything that was plaintext and nearby got rotated: bot tokens, SaaS keys, SSH keys, any keys or credentials. That was really, really, really boring and long. Agents are on a leash # Well, leash is too strong of a word. These clankers are too smart and can break out of anything, given enough time and effort, so don’t be fooled by any security gates that aren’t a physically separated, network-isolated machine in the bunker. Claude Code has deny rules for every secret file it could reach: .env and its variants, SSH keys, transcripts, auth files, and commands like op , sops and security find-generic-password . I could have sandboxed Claude Code as well, but auto mode combination, lack of secrets access on the machine and deny rules feels enough of a compromise for me right now between the comfort and security. Pi only runs inside a sandbox ( srt ). It can only touch my personal projects, minus .env* and key files, and all of its network traffic goes through a local proxy that logs every host it talks to. Supply chain # On top of that in light of all the recent and not so recent supply chain attacks I decided to secure my machine a little bit more as well: I checked about 30k installed package versions (laptop, dev box, server) against a catalogue of 144 supply-chain incidents from the last year. There were zero exact matches, a few uncomfortably close ones, and no known campaign indicators on disk. Cooldowns everywhere. npm has min-release-age=7 and strict-allow-scripts=true , so no install scripts run unless I approve them. pnpm has minimumReleaseAge , and uv has exclude-newer = \"7 days\" . Most malicious releases get caught and pulled within days, and I’m fine being a week behind. MCP servers are pinned to exact versions. A Claude Code hook blocks curl | sh and any unpinned npx / uvx / pnpm dlx , so “just run the latest thing from the internet” isn’t an option anymore. Homebrew got audited. Anything I couldn’t explain is gone, sketchy taps are removed, and what’s left is in a Brewfile . SHA pinning for containers.\n\n(347 points, 140 comments on Hacker News)",
+      "published_date": "2026-12-15",
+      "tags": [
+        "hackernews"
+      ],
+      "organization": "",
+      "raw_metadata": {
+        "points": 347,
+        "num_comments": 140,
+        "hn_url": "https://news.ycombinator.com/item?id=50895210",
+        "object_id": "50895210"
+      }
+    },
+    "rule_score": 36.0,
+    "rule_reasons": [
+      "🔥 熱門關鍵字: agent, agentic, mcp, vibe coding",
+      "🔥 HN 爆紅: 347 points"
+    ],
+    "llm_score": 50,
+    "llm_reason": "Agent 讀取金鑰疑致外洩，案例具警示性，但缺乏完整攻擊鏈與防護細節",
+    "novelty": 2,
+    "impact": 10,
+    "trending": 19,
+    "practicality": 7,
+    "blog_worthiness": 12
+  },
+  {
+    "item": {
+      "source": "rss",
+      "source_name": "BAIR",
+      "title": "Scaling Laws for Rosetta Neurons: Universality, Superposition, and Specialization",
+      "url": "https://bair.berkeley.edu/blog/2026/12/14/rosetta-neuron-scaling/",
+      "authors": [],
+      "abstract": "Figure 1. A neuron-level scaling law. We study how neuron populations scale using Rosetta Neurons ( Dravid*, Gandelsman* et al., 2023 ): “universal” MLP neurons that recur across different models. We identify these neurons separately within language and vision models, and observe that their population follows a sublinear power law in model size (total number of MLP neurons). This means they grow in absolute count but occupy a shrinking fraction of the total neuron population. We further observe a Neuron Polarization Effect : Rosetta Neurons become more selective with scale, consistent with increasing monosemanticity, separating from a growing non-Rosetta population that remains polysemantic. We develop an analytical model tying these trends to superposition. Each cloud represents the neurons in one model. Blue dots are Rosetta Neurons, each connected to its match in the other model. Hover or click on the blue dots to visualize some of them. In this post, I discuss our NeurIPS 2026 paper, Neuron Populations Exhibit Divergent Selectivity with Scale , sharing the motivation, thought process, and lore behind the work. We study Rosetta Neurons ( Dravid*, Gandelsman* et al., 2023 ): “universal” MLP neurons that exhibit similar activation patterns across independently trained models. We characterize how their number grows with model size, develop a theory explaining these trends, and investigate what they encode, connecting universality and specialization to questions of mono-/polysemanticity and superposition. Along the way, I argue for an approach to understanding deep learning that combines the “Physics of AI” — characterizing statistical regularities and developing predictive theories using mathematical heuristics — with the “Biology of AI” — studying the microscopic components inside of models that implement specific behaviors. Finally, I connect our findings to ongoing discussions of representational alignment (e.g., Platonic Representation Hypothesis; Huh et al., 2024 ) and the renewed interest in interpreting models directly in the neuron basis (e.g., Neural Networks Are Already Clean; Cammarata, 2026 ). One day in 1958, David Hubel and Torsten Wiesel had spent hours projecting spots of light and dark into a cat’s eye, trying to understand what excites a single neuron in its visual cortex. Nothing seemed to be working. Then, as they slid a piece of glass into the apparatus, the neuron suddenly fired vigorously. It took some time to figure out why the neuron was firing, until they realized that the glass’s edge casts a faint shadow, and the neuron responds when that edge is at a particular angle. An accidental stimulus had just revealed how a neuron can encode a meaningful feature of its input. 1 Neurons are the basic computational units of brains and artificial neural networks, and how they encode the world has long been a central question in both neuroscience and deep learning. 2 Beyond the simple low-level features studied by Hubel and Wiesel, researchers discovered neurons encoding higher-level concepts, such as cats and dogs ( Freedman et al., 2001 ), and particular individuals, such as Jennifer Aniston ( Quiroga et al., 2005 ). 3 Similar findings emerged in artificial neural networks, with units encoding interpretable concepts, such as sentiment in language models ( Radford et al., 2017 ) or object segments in vision models ( Bau et al., 2017 ). This approach resembles a “Biology of AI” associated with mechanistic interpretability: studying the internal components of models, what they respond to, and how they interact to create circuits with interesting behaviors. However, much of this work has focused on particular neurons or circuits, leaving open whether broader statistical regularities govern how neurons encode information as models scale. A complementary approach to understanding artificial neural networks — “Physics of AI” — seeks predictive laws, geometries, and universal structures that reveal common principles of learning and representation across models. A particularly salient example of this approach is the discovery of neural scaling laws, which describe how model performance changes predictably with model size, training data, and compute. These relationships are often well described by power laws ( Hestness et al., 2017 ; Kaplan et al., 2020 ; Hoffmann et al., 2022 ), suggesting a degree of universality in how models improve with scale. This observation has captured the curiosity of many people, and a number of works have sought to explain these laws from various perspectives ( Bordelon et al., 2020 ; Michaud et al., 2023 ; Cagnetta et al., 2026 ; Bahri et al., 2024 ; Liu et al., 2025 ). However, this approach tends to focus on macroscopic, aggregate quantities like loss, which misses out on semantics and how the microscopic components of models behave with scale. The main motivation behind our recent NeurIPS 2026 paper, Neuron Populations Exhibit Divergent Selectivity with Scale , was to bring these two perspectives together 4 : could we find predictable scaling behavior inside the model at the level of individual neurons for both language and vision? Building on our earlier work, Rosetta Neurons: Mining the Common Units in a Model Zoo , we study neurons that exhibit similar activation patterns across independently trained models, characterize how their population and selectivity change with scale, and develop a theory to explain these trends. In this post, I summarize our findings, share the motivation and story behind the work, and offer my perspective on how it connects to ongoing discussions in the field. A more formal discussion of related works can be found in the paper. Here, I weave it throughout the post as part of my thought process and the story behind the work. We find Rosetta Neurons by 1) comparing neurons’ activation patterns across models on a shared dataset using Pearson correlation and 2) identifying mutual nearest neighbors under this similarity score. We find Rosetta Neurons separately for language and vision models. In this section, I first motivate studying neurons and then summarize how we find Rosetta Neurons. By “neuron” I mean one coordinate of a multilayer perceptron (MLP) block’s activation vector, right after the nonlinearity and before the output projection. Why does taking a look at individual neurons even make sense in the first place? After all, the interpretability community has largely turned towards Sparse Autoencoders ( Bricken et al., 2023b ; Cunningham et al., 2023 ) to disentangle interpretable features that may be spread across many neurons or packed together in the residual stream. 5 However, MLP neurons are not just arbitrary directions in activation space. Unlike the residual stream, where a rotation can be absorbed into the surrounding weight matrices, MLP layers apply nonlinearities to each coordinate separately. This breaks this rotational symmetry and gives the neuron basis a special computational role, which is called a privileged basis ( Elhage et al., 2021 ). This does not rule out that multiple features can be packed in superposition in a single neuron, but it raises the question: when do features align with individual neurons, and how does this change as models scale? If we want to characterize some lawful behavior of neurons, we can’t naively enumerate all potential explanations for every single neuron — neurons may reflect quirks of a particular model, while others may not respond to anything we can easily recognize. A very natural thing to try is the approach of Bau et al. (2017) . In their “Network Dissection” line of work, they compare where individual units activate in an image with labeled segmentation masks corresponding to concepts such as objects, colors, etc. We could try a similar approach for language by labeling particular tokens. This gives a systematic way to identify interpretable units, but limits the search to the concepts covered by those annotations.",
+      "published_date": "2026-12-14",
+      "tags": [],
+      "organization": "",
+      "raw_metadata": {
+        "feed_name": "BAIR",
+        "feed_url": "https://bair.berkeley.edu/blog/feed.xml"
+      }
+    },
+    "rule_score": 28.0,
+    "rule_reasons": [
+      "🔥 熱門關鍵字: alignment, scaling law",
+      "⚖️ 來源權重: rss +15"
+    ],
+    "llm_score": 58,
+    "llm_reason": "揭示通用神經元的縮放與選擇性趨勢，並以疊加模型解釋；未見程式碼。",
+    "novelty": 12,
+    "impact": 11,
+    "trending": 12,
+    "practicality": 7,
+    "blog_worthiness": 16
+  },
+  {
+    "item": {
+      "source": "rss",
+      "source_name": "NVIDIA Developer",
+      "title": "Discover Reusable MIP Algorithms with Coding Agents and NVIDIA cuOpt",
+      "url": "https://developer.nvidia.com/blog/discover-reusable-mip-algorithms-with-coding-agents-and-nvidia-cuopt/",
+      "authors": [
+        "Simon Jégou"
+      ],
+      "abstract": "Finding a better way to solve a mixed-integer programming (MIP) problem can involve testing different formulations, tuning solver parameters, and developing custom heuristics. Long-running coding agents can now carry out those experiments, using the results to decide what to try next. In this post, we introduce the cuopt-mip-algorithm-discovery skill , which guides coding agents to develop algorithms with NVIDIA cuOpt . These algorithms can be reused across recurring workloads as the data changes. You’ll follow a production-planning example to define the research task, run experiments, and evaluate the resulting program on instances kept outside the research loop. Beyond this example, we tested the skill on academic benchmarks and industrial applications, where the resulting programs reduced optimality gaps on held-out instances. The cuopt-mip-algorithm-discovery skill The cuopt-mip-algorithm-discovery skill gives your coding agent a structured research workflow. Given a few development instances from one problem family, the agent develops a reusable Python program for new instances. It runs an autonomous research loop of experiments: each one tests a strategy on the development instances, from reformulating the mathematical model and tuning solver parameters to writing custom heuristics or combining multiple cuOpt solves. The agent tracks metrics such as optimality gap, primal objective, and dual bound for each experiment, and shows them on a dashboard you can use to monitor progress. For this tutorial, we’ll walk through the workflow using a production-planning task from FrontierOR , a benchmark measuring LLM-generated algorithm efficiency on large-scale optimization problems. During our tests, with a three-hour research budget, the agent developed a program that reduced the average optimality gap more than 100-fold to 0.67% on four held-out instances compared with default cuOpt settings, under the same 10-minute solve-time limit. To follow along, see the accompanying code and data in the cuopt-examples repository. Before you start You’ll need: A coding agent, such as Claude Code or Codex. We recommend using frontier models for this task. Access to an NVIDIA GPU and an environment with cuOpt installed. For your own application, a set of instances from the same problem family that covers the range of data you see in production. Step 1: Define the MIP research task Provide four inputs: Development instances : The instance files in an accepted standard format such as MPS or LP that the agent studies and evaluates during research. Set aside some instances as held-out instances outside the research loop, then use them to check whether the resulting approach generalizes. Per-instance time limit : The time limit for solving each instance, for example, the limit required in production. Hardware : The target hardware, such as a single or multiple GPUs and a CPU thread limit. Every experiment runs under this allocation, so the discovered program is developed for the machine it will run on. Research budget : The total time the agent can spend on the research loop. For this example, choose a budget that lets the agent run at least a few dozen experiments. You can also give the agent context about the mathematical model, such as a description of the problem, the code that generates the instances, or any known structure. By default, the agent minimizes the optimality gap on the development instances, but you can instruct it to focus on the primal objective, the dual bound, or the time to the best feasible solution found (the incumbent). For this tutorial, use the carvalho2022 task from FrontierOR, an integrated lot-sizing and scheduling problem. A manufacturer plans the production of 20 items on one parallel machine over 10 periods, with sequence-dependent setup costs and times. FrontierOR provides five large instances. Use large_1 for development and hold out large_2 to large_5 . In this example, each evaluation uses one NVIDIA H100 Tensor Core GPU, 16 CPU threads, and a 10-minute time limit per instance. We set a 3-hour research budget on a node with four H100 GPUs and 64 CPU cores to run up to four evaluations concurrently. You can run the example on any GPU supported by cuOpt to reproduce similar results. Step 2: Run agent experiments with cuOpt Install the skill from the NVIDIA/skills repository with the following command: npx skills add nvidia/skills --skill cuopt-mip-algorithm-discovery To set up the carvalho2022 directory, follow the steps detailed in the cuopt-examples repository. Once the workspace is ready, start your coding agent in the workspace directory and use the generated instructions.md prompt or the following prompt: /cuopt-mip-algorithm-discovery design a new MIP algorithm using the instances in the `instances` directory. Research time budget: 3 hours. Use a time limit of 600 seconds per instance with --num-cpu-threads 16. # Problem description [copy FrontierOR description here] The agent will structure the workspace as follows: workspace/\n├── instances/ # development instances\n├── experiments/ # one folder per experiment: candidate solve.py, results, logs\n├── dashboard.html # monitoring dashboard\n├── solve.py # best program found\n└── summary.md # research report The agent first evaluates an unmodified cuOpt program as a baseline. On large_1 , the baseline reached a 91% optimality gap in 10 minutes. The agent then tests candidate programs in a loop, inspired by Karpathy’s autoresearch , using evaluation results to guide subsequent experiments. A 3-hour research budget on a 4-GPU node provides up to 72 10-minute evaluations; however, in practice, the agent also uses part of this budget to run side experiments, analyze logs and solutions, or to create synthetic instances to test robustness of its solution. For each experiment, the agent is prompted to form a hypothesis, write a new script, run an evaluation on it, and analyze the results. Using the dashboard shown in Figure 1, you can access a short description of each experiment and track several metrics, such as optimality gaps, primal objectives, dual bounds, and relative improvements over the baseline, as well as per-instance results. You can also manually check the content of each experiment directory for more details. Figure 1. Snapshot of the research dashboard showing 40 completed experiments on one instance. The best average optimality gap is 1.2932%, achieved by experiment 25 On carvalho2022 , the agent found early improvements to the formulation that tightened the dual bound and developed a custom heuristic for finding feasible solutions. Its first candidate replaced a weak big-M constraint with a tighter one, cutting the gap from 91% to 11%. The second experiment added specialized lot-sizing inequalities from the academic literature and a large neighborhood search heuristic built on smaller MIP subproblems solved with cuOpt, reducing the gap to 2.6%. Over the next 2 hours, the agent refined this strategy across 40 experiments, until further changes produced gap differences within the observed run-to-run variation. The loop is autonomous, but you can steer it at any time. If you know the problem well or see that the agent is heading in the wrong direction, send it a message to suggest an idea or rule out an approach. Step 3: Validate the MIP algorithm on held-out instances When the research loop ends, the agent selects its best candidate, removes unused code, saves it as solve.py , and describes the strategy in summary.md . For carvalho2022, you can view both at the top of the dashboard . Give your agent the paths to your held-out instances and ask it to evaluate the program and the baseline under the same time and hardware limits to check how well the program generalizes. Use the following prompt: Evaluate the final solve.py and the unmodified reference baseline on large_2.mps through large_5.mps in ../instances/ and save the results in a new `heldout` directory.",
+      "published_date": "2026-12-14",
+      "tags": [
+        "Agentic AI / Generative AI",
+        "Data Science",
+        "Agent Skill",
+        "Algorithms / Numerical Techniques",
+        "linear programming"
+      ],
+      "organization": "",
+      "raw_metadata": {
+        "feed_name": "NVIDIA Developer",
+        "feed_url": "https://developer.nvidia.com/blog/feed/"
+      }
+    },
+    "rule_score": 23.0,
+    "rule_reasons": [
+      "🔥 熱門關鍵字: agent",
+      "⚖️ 來源權重: rss +15"
+    ],
+    "llm_score": 62,
+    "llm_reason": "Agent 結合 cuOpt 探索可重用演算法，但結果僅經四個保留實例驗證。",
+    "novelty": 7,
+    "impact": 11,
+    "trending": 15,
+    "practicality": 14,
+    "blog_worthiness": 15
+  },
+  {
+    "item": {
+      "source": "rss",
+      "source_name": "Amazon Science",
+      "title": "Proving the robustness of AWS Aurora’s data distribution protocol in Lean 4",
+      "url": "https://www.amazon.science/blog/proving-the-robustness-of-aws-auroras-data-distribution-protocol-in-lean-4",
+      "authors": [],
+      "abstract": "Much of our digital data — our family photos, novel drafts, medical histories — exist as electrical patterns in metal boxes subject to grid outages and disasters natural and artificial. Any given box has an intolerably high chance of failure, so we copy our data into several metal boxes in different geographical regions. Redundancy protects data. But what if we want to change our data — to edit that novel or add a new blood test to that medical record? We send our desired edits to all the boxes, but we can’t assume reliable communication: some box’s received edits may have gaps; some boxes might miss out on other boxes’ updates; and different boxes may hear about an edit at different times. Keeping redundant data synchronized and up to date requires a delicate dance of distributed updates. AWS Aurora’s distributed-storage system, Grover, choreographs that dance for database storage. For example, Grover has sixfold redundancy for new database writes and promises to be robust to simultaneous failure of any two out of six boxes. In Amazon’s Automated Reasoning group, we have mathematically proven that Grover’s core data-repair-and-migration protocol keeps that promise. The proof, like a Sudoku solution, can be checked without trusting the process that found it (in our case, generation by large language models). To enable automatic proof checking, we express our claims and their proofs in Lean4, a language and toolkit for expressing and proving claims with mathematical rigor. Step 1: Initial specification of the Grover protocol in Lean 4 Our first challenge was to precisely define the Grover protocol in Lean 4. We wrote a Lean 4 template by hand, a template general enough for any distributed protocol, then had LLMs fill it in for Grover from the existing natural-language documentation. This process exposed ambiguities in the documentation that had to be cleared up before it was possible to generate precise specifications. Formalization has therefore not only produced a verified reference algorithm on which to base future implementations but has also helped improve existing documentation. Step 2: Coevolving the proof and the specification Using the Lean 4 version of the Grover protocol, we proved that once a piece of data is safely stored, it stays safely stored through every later round of repair and reshuffling. The proof doesn't assume a particular number of boxes, so it covers whatever redundancy setting Grover runs with. We used an LLM to iteratively propose the Lean 4 specification of the protocol and the same LLM to attempt a proof or a counterexample for each proposal. The search usually produced a counterexample, in which case we made a minimal, most-faithful-to-documentation change to the specification to rule it out, then repeated the process. We converged to a formal protocol plus correctness proof, both in Lean 4. To check that every deviation from the documentation was indeed necessary, we automatically constructed counterexamples showing that leaving any single change out would break the associated theorems. Finally, we simplified the formal protocol from an explicit style —the style that automatic reasoning works with most easily, which spells out every transition in full — into a human-readable style, a compact notation we designed for distributed protocols, in which the whole protocol fits in one file an expert can read. We formally proved the two versions equivalent. This allows human experts on the Grover team, as ongoing work, to check that the proven protocol is indeed the intended protocol. Our proof of concept illustrates a new working method that may accelerate Amazon’s broader work on distributed protocols and strengthen the end results. Armed with automatic correctness checkers, developers can optimize aggressively and tailor to complicated customer uses, without fear that new complexity invites bugs. If we succeed in applying our automated-reasoning methods to general protocols, then developers can enhance distributed protocols at a rate that scales with their appetite for enhancement, not their appetite for risk. Acknowledgements: Alexey Gotsman, Mark Tuttle",
+      "published_date": "2026-12-14",
+      "tags": [],
+      "organization": "Amazon",
+      "raw_metadata": {
+        "feed_name": "Amazon Science",
+        "feed_url": "https://www.amazon.science/index.rss"
+      }
+    },
+    "rule_score": 43.0,
+    "rule_reasons": [
+      "🏢 頂流機構: Amazon",
+      "🔥 熱門關鍵字: reasoning",
+      "⚖️ 來源權重: rss +15"
+    ],
+    "llm_score": 40,
+    "llm_reason": "以 Lean 4 驗證 Aurora 資料修復協定，但非生成式 AI 主題，方法細節有限。",
+    "novelty": 6,
+    "impact": 11,
+    "trending": 3,
+    "practicality": 8,
+    "blog_worthiness": 12
+  },
+  {
+    "item": {
+      "source": "rss",
+      "source_name": "Interconnects",
+      "title": "Can you trust Hugging Face downloads as a metric of success?",
+      "url": "https://www.interconnects.ai/p/can-you-trust-hugging-face-downloads",
+      "authors": [
+        "Nathan Lambert"
+      ],
+      "abstract": "So-called “downloads” of a model from Hugging Face have long been the most popular adoption metric across the open model ecosystem in its entirety. For a few years, we have carefully monitored the downloads of all the most popular LLMs to understand the growth and balance of influence across open models. In recent months we’ve been seeing two clear (new) trends: An overall slowdown in downloads, calibrating to tooling changes by the Hugging Face team. A large surge in adoption of local models, e.g. GGML Universal File (GGUF) 1 — the most popular format for local models. This has made analytics fairly muddled recently, but it tells some interesting stories about how people are using open models. The other trends, such as small models getting way more downloads than large models, have been easier to control for, with methods like our Relative Adoption Metric (RAM) . To start, let us recall the definition of a download, which colloquially can be thought of as any web request to get information from a file in the Hugging Face repository. For the specific definition, see the download docs : Counting the number of downloads for models is not a trivial task, as a single model repository might contain multiple files, including multiple model weight files (e.g., with sharded models) and different formats depending on the library (GGUF, PyTorch, TensorFlow, etc.). To avoid double counting downloads (e.g., counting a single download of a model as multiple downloads), the Hub uses a set of query files that are employed for download counting. No information is sent from the user, and no additional calls are made for this. The count is done server-side as the Hub serves files for downloads. Every HTTP request to these files, including GET and HEAD , will be counted as a download. By default, when no library is specified, the Hub uses config.json as the default query file. Otherwise, the query file depends on each library, and the Hub might examine files such as pytorch_model.bin or adapter_config.json . There has been one core change in tooling that caused the download numbers to change. Previously, every time a model was loaded with Transformers or vLLM like model.from_pretrained(…) , it would count as a download. Now, these commands pass a flag resolve_revision , which checks for a cached model on the infrastructure. If the model is cached, it no longer counts as a download. With many downloads coming from automated systems like CI/CD, this has caused a meaningful decline in measured downloads across the top models. Here are the specific commits when this changed for vLLM , Transformers , and Diffusers . Other popular libraries have not implemented this yet, which could contribute to why local models are diverging — it will still take 6-12 months for this change to roll out, with many libraries pinning software versions for stability. A second change which we assess to be smaller is Hugging Face implementing a web traffic cap on its users. It tracks downloads/web requests and throttles individuals or orgs above their limit . Together, the downloads we track for “core models” — our classification for models in their full precision across Hugging Face. The downloads per region of the ~1900 models we follow most closely have been declining precipitously since July. The resolve_revision fix was implemented in vLLM on August 10th and in Transformers on September 30th: We still see the overall, meaningful usage of open language models to be growing rapidly, and this is a one-time adjustment to how the ecosystem is measured. We will continue to monitor it at Interconnects and update our analysis tools to accurately represent what “success” is for a model. To visualize the timing of this change, I’ve plotted some of the most popular models overall and how their download trajectories have changed in time with these measurement adjustments. The dashed lines indicate the changes to download methodology. There’s a clear bend in the curve, with a 40-50% reduction in downloads per period of time. The deceleration of open language models is expected to be gradual, as usage is spread across many libraries including vLLM, SGLang, Transformers, and more. For a more specific modality, we can consider two popular open-weight diffusion models. The Hugging Face download change became the default with Diffusers v0.41.0 (Hugging Face’s popular open-source library for diffusion models) and there’s a clear bend in the curve: On the other side of the downloads equation are so-called “local” models, which we count as being any of GGUF, MLX, AWQ, GPTQ, ONNX, LiteRT, ModelOpt/NVFP4. Before 2026, the downloads of these local variants were a rounding error in our analysis (and much messier to track). Local model adoption has been accelerating all year, and we expect December to be a record month.",
+      "published_date": "2026-12-15",
+      "tags": [],
+      "organization": "",
+      "raw_metadata": {
+        "feed_name": "Interconnects",
+        "feed_url": "https://www.interconnects.ai/feed"
+      }
+    },
+    "rule_score": 28.0,
+    "rule_reasons": [
+      "🔥 熱門關鍵字: diffusion, open weight",
+      "⚖️ 來源權重: rss +15"
+    ],
+    "llm_score": 53,
+    "llm_reason": "釐清下載計數偏差及本地模型趨勢，但缺少可複現細節。",
+    "novelty": 6,
+    "impact": 11,
+    "trending": 12,
+    "practicality": 9,
+    "blog_worthiness": 15
+  },
+  {
+    "item": {
+      "source": "hackernews",
+      "source_name": "Hacker News",
+      "title": "MacBooks can feel what you type: read keystrokes from the built-in motion sensor",
+      "url": "https://github.com/ds-kimi/keytremor",
+      "authors": [
+        "daRealDodo"
+      ],
+      "abstract": "keytremor keytremor reads what you type on a MacBook from the laptop's built-in motion sensor. The red line is the motion sensor, live. Each spike is one keystroke, and the tag above it is the letter the model read from that spike's 130 ms of vibration. The clip replays a real typing session the model never trained on. It read the Declaration of Independence back as \"that they are endowed by their creator with\" . Apple Silicon MacBooks have an accelerometer and a gyroscope inside. On macOS 26 any app can read them 800 times a second, with no permission prompt and no indicator. Every keystroke shakes the laptop a tiny bit, and each key shakes it a little differently because it sits at a different spot on the chassis. I trained a small neural network on those vibrations. It needs no microphone, no camera and no keylogger. On typing sessions it never saw, it recovers 87.9% of the characters when it knows when each key went down. An app can get that timing with no permission either: macOS's HIDIdleTime counter, the trick BRUTUS uses, caught 99.7% of key presses within 3 ms of the keyboard ( details below ). Its first guess is the right key 68% of the time. With 31 keys, guessing blindly gets 3%. The attack is not mine. BRUTUS described it first, without code. I wanted to know how bad it really is on my own laptop, and whether it can be detected or jammed, so this repo has the attack, the full evaluation and a few defenses. Try it You need an Apple Silicon MacBook, Python 3.11+ and the Xcode command line tools ( xcode-select --install ). I tested on a MacBook Air M5 with macOS 26.6.2. M1 to M4 are untested, so please report what you get. Apple's /usr/bin/python3 is 3.9: if make complains, brew install python@3.12 and use make PY=python3.12 venv helpers . git clone https://github.com/ds-kimi/keytremor && cd keytremor\nmake venv helpers\n.venv/bin/keytremor play Your browser opens a small game with three steps. You teach it. Type the sentences on screen, mistakes and all. 3 minutes unlocks the game, but I recommend 15, because the model improves a lot with more of your typing. (The full evaluation used about 1,200 keystrokes per session, over 7 sessions.) It trains, which takes about 10 seconds on the Mac's GPU. You play. Type anything. Your keys appear on top and the sensor's guesses below, in white when right and red when wrong. The big number is how much of your typing it is reading. After a short teaching round you will score lower than the numbers on this page, which come from about 30 minutes of recorded typing. \"Teach it more\" adds another round, and every round you type is kept and used. Everything runs on your Mac and nothing is uploaded. Your recordings stay in data/ , which is gitignored (see Privacy ). The game needs no permission at all, because it gets key timing from the browser page. By default it uses your keyboard only to know when a key went down, so the display lines up, and which key it was comes from the motion sensor. keytremor play --sensor-only finds the keystrokes from the vibrations too. That is harder and it misses some. How it works Pressing a key flexes and twists the laptop's body by a few hundredths of a g. The gyroscope picks up the twist and the accelerometer picks up the tap, both at 800 Hz. Reading them takes no root, no prompt, and nothing shows up in Privacy settings. A small residual network learns what each of your keys feels like from a few minutes of your typing. After that it guesses each new key from its 130 ms of vibration, and a language model turns the guesses into words. The sensors and the keyboard are read by three small Swift helpers in swift/ ( make helpers ). They stamp everything with the same clock, mach_absolute_time , so vibrations and keys line up to the millisecond. The machine learning is Python (PyTorch, scikit-learn). Results One typist (me), one MacBook Air M5, 17,458 labelled keystrokes over 12 short sessions on a desk, a lap and a towel. Every number is measured on whole sessions the model never trained on (leave one session out), so the test session has a different surface and posture from the training ones. The table uses the 7 sessions that also recorded the gyroscope: 8,212 keystrokes, 4 on a lap, 2 on a desk, 1 on a towel, all recorded in one sitting of about an hour. I have not measured cross-day performance yet. sensor channels right key, 1st guess in top 3 characters after the language model accelerometer only 38.4% 63.9% 55.4% accelerometer + gyroscope 67.9% 88.3% 87.9% guessing blindly 3.2% 9.7% Both rows use the same folds, the same seeds and the same model, a residual CNN. That is the architecture nested model selection picked most often on the 12 accelerometer-only sessions. Nested selection itself, on all 12 sessions with the accelerometer only, scores 33.4% right key and 41.9% characters. Many papers split keystrokes at random, which puts the test session in the training set too. In that easier setting keytremor recovers 94.0% of characters. I give it for comparison only, and it is not the number I report. The full report, with confusion matrices, learning curves and per-surface numbers, is in reports/attack.md . What these numbers assume They measure how well the vibration identifies a keystroke. This is a long way from a finished end-to-end keylogger. In the evaluation, keystroke timing comes from the keyboard. Each 130 ms window is cut at the real key-down time, so no keystroke is missed and none is invented. An attacker gets the same timing without any permission from HIDIdleTime , the method BRUTUS uses. It is an IOHIDSystem registry value, readable by any process, that resets on each key press. The kt-hidtime helper reads it about 400,000 times a second and uses CGEventSourceSecondsSinceLastEventType to drop trackpad and mouse events. It calls no Input Monitoring or Accessibility API, so there is no prompt and nothing appears in Privacy & Security. Typing 317 keys with both running ( scripts/compare_onsets.py ), it found 99.7% of the key presses with 99.7% precision, 84% of them within 1 ms of the keyboard's time and 95% within 2.85 ms (worst 4.4 ms). On this Mac, releasing a key almost never resets the counter, so every non-pointer reset is counted as a key-down. That timing match is why 87.9% should hold with no permission, but it has not yet been measured end to end with HIDIdleTime timing. keytremor record now saves hid.csv beside the keyboard ground truth, and scripts/hid_timing.py scores it. keytremor play --hid-timing uses this timing in the game. With keyboard timing, the language model knows how many keys were pressed and where each line ended (Enter is cut at the real key). It is not told where the spaces are. It decodes those itself, and backspaces too. The 87.9% comes from 42 prose lines, about 2,400 characters, which is small. Per-surface right-key rates with the gyroscope are 70.8% on a desk, 70.0% on a lap and 53.5% on a towel. Checking the gyroscope The gyroscope adds 29.5 points, which is large enough that I suspected a leak and audited it ( results/gyro_audit.json , scripts/gyro_audit.py ). control right key, 1st guess gyroscope only, no accelerometer 66.6% gyroscope moved 7.3 s out of line with the keys 35.2% gyroscope shuffled between keystrokes of the same session 35.0% The gain disappears as soon as the gyroscope stops lining up with the keystrokes, so it comes from the keystrokes themselves and not from some timing or session artefact. It is largest on a desk (+48 points) and smallest on a lap (+21). The chassis twists differently for every key position, and the gyroscope sees that better than the accelerometer does.\n\n(371 points, 118 comments on Hacker News)",
+      "published_date": "2026-12-15",
+      "tags": [
+        "hackernews"
+      ],
+      "organization": "",
+      "raw_metadata": {
+        "points": 371,
+        "num_comments": 118,
+        "hn_url": "https://news.ycombinator.com/item?id=50896804",
+        "object_id": "50896804"
+      }
+    },
+    "rule_score": 21.0,
+    "rule_reasons": [
+      "🔥 HN 爆紅: 371 points"
+    ],
+    "llm_score": 60,
+    "llm_reason": "實作既有感測器側通道攻擊，附程式與量測，但跨裝置效果未明。",
+    "novelty": 4,
+    "impact": 11,
+    "trending": 14,
+    "practicality": 15,
+    "blog_worthiness": 16
+  },
+  {
+    "item": {
+      "source": "rss",
+      "source_name": "Databricks",
+      "title": "Breaking the Telco AI Glass Ceilings: How AT&T Built Open Telco (OTel) 2.5 on Databricks",
+      "url": "https://www.databricks.com/blog/breaking-telco-ai-glass-ceilings-how-att-built-open-telco-25-databricks",
+      "authors": [],
+      "abstract": "Most telecommunications companies hit the same walls when they try to move AI from pilot to production: Each wall is manageable on its own. Together they stall the industry: a model that doesn’t understand the telecom can’t be trusted to act on it, every agent has to be stitched across platform and cloud boundaries, which is exactly where security, governance and cost control break down. AT&T breaks the first wall by training telecom-specific foundation models and open-sourcing the model weights, datasets and benchmarks through the GSMA, so every operator starts from a model that already speaks telecom. Databricks breaks the second with one data and AI platform on any cloud. Frontier and open models from multiple providers are served side by side through Unity Gateway, with one set of access controls, rate limits and cost visibility. Data, models and agents share the same governance, lineage and observability, and the work runs where the data and compute are, with no re-platforming. Neither company is new to this. AT&T has a long record of doing what telcos are not expected to do, from open-sourcing ONAP 1 to going first on Open RAN 2 , OTel is the next step in telco’s AI future: the largest open-source model family built for telecom, built for the whole industry to use. 3 Databricks has worked the same way on the data side, open-sourcing Spark , Delta Lake , MLflow and Unity Catalog and betting on open models and AI governance before most of the market treated AI as part of the data platform. A telco that refuses to be just a telco and a data company that refuses to be just a data company were always going to work together, and the OTel 2.5 work on Databricks is one powerful example of how that shared mindset shows up today. OTel is a family of LLM, embedding, reranker, safety and decision models built for telecom. OTel 1.0 first launched at MWC ( paper ), the models have passed ~31M downloads on Hugging Face and it is now leader on GSMA leaderboard , which ranks language models on telecom knowledge and reasoning across the Open Telco AI benchmarks. OTel is hardware- and software-agnostic by design, which gives users and enterprises freedom of choice: OTel models run on Azure or AWS cloud or on premises, and on hardware from AMD, NVIDIA, AWS, Intel, Apple and Tenstorrent. They are supported by 27 training and 9 inference software options, so teams can deploy in the cloud or on premises, from the data center to the edge. All code for training and inference is fully open-sourced in the OTel repository on GitHub. The OTel 2.0 model card lists two gaps: no operational telecom data, and no readiness for agents. OTel 2.5 set out to close both. That meant solving a data problem first, then a training problem. The four OTel 2.5 models are: The data stage had three jobs: generate a large volume of synthetic and curated training data (more than 3 trillion tokens processed), generate it from many models rather than one, and turn the raw output into training-ready mixtures. Models from several providers contributed, including Nemotron Ultra and Super, Muse Spark, MAI, OSS 120B, Gemma4 31B and Phi-4, so no single model's bias dominated, and quality came from multi-model scoring and \"popular vote\" filtering. Only approved model providers could be used. The training data mixture for OTel 2.5 combines specialized telecom knowledge, operational network traces, and general domain datasets to build robust capabilities across standard and agentic tasks. On the Databricks side, generation and preprocessing worked like this: OTel 2.5 trains four models, and AT&T trains them across cloud GPUs (A100, MI300, H100 and H200) and on-premises GPUs (MI355X and H200), picking the right compute for each step. Databricks AI Runtime (AIR) handles fine-tuning of OTel's 30B-parameter language model on serverless GPUs, so AT&T doesn't have to build or maintain a GPU cluster. Getting from first test to full scale took days, not months: None of this ties the models to one platform. The same checkpoints move to on-prem GPUs for later post-training and evaluation, which is the point of OTel: operators choose their hardware, software and cloud, and the model family stays portable. The two stages ran on different clouds. Data generation and preprocessing ran on Azure Databricks, in AT&T's existing workspace, combining open and frontier models from multiple providers behind Unity Gateway , without locking AT&T into a single AI stack. Model services primarily used Microsoft Foundry, Managed Compute, Azure, Azure Databricks and Databricks Unity Gateway. Training runs on Databricks AI Runtime (AIR) on AWS , where GPU capacity was available on demand. Across the full program, OTel 2.5 used NVIDIA and AMD accelerators in the cloud and on premises, which matches OTel's promise to stay hardware-agnostic. AT&T didn't re-platform. The same platform, governance and tools worked in both places, each stage kept its data, models and lineage governed in Unity Catalog, with the same tools and permission model on both clouds. For an open model family built to run anywhere, a platform that runs anywhere is what keeps it open. AT&T and Databricks each got here by doing what their industries did not expect of them, and they share a view of where telecom AI is going: AT&T plans to keep expanding OTel. The next step is enriching the models with more data, then putting them to work: first across AT&T business units, served on Databricks Model Serving behind Unity Gateway, and then for other operators. Knowing the standards is not the same as running a network, so the longer-term goal is to test OTel inside a realistic operator environment. The OTel contributors are scoping a synthetic, operator world with planted incidents and known answers, where OTel agents can work tickets, trace outages and be scored against ground truth, with the results feeding back into training. Get started: Foundation Model APIs · Unity Gateway · AI Runtime · Genie · OTel on GitHub · Artifact Registery · OTel on Databricks Telecommunications , Unity Gateway , Unity Catalog and Genie Subscribe to our blog and get the latest posts delivered to your inbox.",
+      "published_date": "2026-12-14",
+      "tags": [
+        "Industries",
+        "Telecommunications",
+        "Unity Gateway",
+        "Unity Catalog",
+        "Genie"
+      ],
+      "organization": "Databricks",
+      "raw_metadata": {
+        "feed_name": "Databricks",
+        "feed_url": "https://www.databricks.com/feed"
+      }
+    },
+    "rule_score": 33.0,
+    "rule_reasons": [
+      "🔥 熱門關鍵字: agent, agentic, reasoning, post-training, fine-tuning",
+      "⚖️ 來源權重: rss +15"
+    ],
+    "llm_score": 46,
+    "llm_reason": "開源電信模型具應用價值，但摘要偏平台宣傳，缺訓練方法與成效。",
+    "novelty": 5,
+    "impact": 10,
+    "trending": 10,
+    "practicality": 12,
+    "blog_worthiness": 9
+  },
+  {
+    "item": {
+      "source": "rss",
+      "source_name": "量子位",
+      "title": "RSI不止在模型層：算力底座也要從“人最佳化系統”走向“系統最佳化系統”丨無問芯穹@MEET2027",
+      "url": "https://www.qbitai.com/2026/12/517135.html",
+      "authors": [
+        "henry"
+      ],
+      "abstract": "RSI不止在模型層：算力底座也要從“人最佳化系統”走向“系統最佳化系統”丨無問芯穹@MEET2027 henry 2026-12-14 15:10:12 來源： 量子位 Infra要從GPU Maxxing轉向Token Maxxing 編輯部 整理自 MEET2027 量子位 | 公眾號 QbitAI 今年，大模型平均每15.8天迭代一個新版本，OpenRouter上Agent的模型呼叫量首次超過人類呼叫量，算力基礎設施正面對新的供需現實。 一邊是Token需求呈指數級爆發、越漲越快；另一邊是晶片、電力與資料中心受限於客觀的物理建設週期，供給側很難同步指數擴張。 面對這道持續拉大的缺口， 無問芯穹執行長夏立雪 在量子位MEET2027智慧未來大會上給出了他的判斷： 僅靠“堆硬體”，供給側追不上需求擴張的加速度；算力基礎設施不能只停留在單向的“用計算支撐智慧”，要引入RSI（遞迴自我改進）思路，進入 “用智慧自身推動計算進化” 的反向閉環。 圍繞這一判斷，夏立雪現場披露了無問芯穹在Agentic Infra方向上的最新落地進展： 在“增量”上，無問芯穹從“規模×效率”出發，依託“多元異構、軟硬協同”的技術路徑，目前已將線上生產系統的推理成本降低到原來的 1/20 ，其中自研的PDD（Prefill-Relay Decode-Main Decode）異構混合推理架構與基於單一晶片叢集的方案相比，可讓整體推理成本降低10%到15%。 與此同時，無問芯穹也與天翼雲合資成立“北京翼芯智慧科技有限公司”，致力於打通“國產晶片+國產模型”的生態閉環； 在“提速”上，無問芯穹推出運算元最佳化智慧體 HIKER ，基於國產模型組合，在多類運算元上實現2.4—4.35倍的加速，並在部分實驗中展現出與先進閉源模型競爭的最佳化能力。在輝達SOL-ExecBench四大賽道先後拿下世界第一，並將系列最佳化Agent應用於海光BW1100平臺，使GLM-5.3-Flash的單併發解碼速度達到原實現的3.21倍。 為完整呈現夏立雪的思考，在不改變原意的基礎上，量子位對演講內容進行了整理編輯，希望能給你帶來更多啟發。 核心觀點梳理： 晶片、電力與資料中心都有客觀的建設週期，無法同步指數增長。 整個AI時代，算力供需缺口是持續擴大的結構性問題，必須同時解決“當下的增量”與“未來的提速”。 供給的增量問題要從“規模×效率”出發。 一邊把資源盤子做大，一邊把算力用在刀刃上、產出更多有效Token；讓不同的國產晶片互相配合、各幹各擅長的事，把效率發揮到極致。 Agent已經成為新的需求主體，未來絕大部分算力呼叫都將來自Agent而非人類。 過去大家思考的是GPU Maxxing（最大化硬體效率），未來還需要轉向Token Maxxing（最大化Token效率）。 模型能15.8天迭代一版，是因為AI已在用AI迭代自身。 就像當年從用人最佳化演算法走向用演算法最佳化演算法，基礎設施領域也正在從用人最佳化系統走向用系統最佳化系統，只有這樣才能跟上模型進化的加速度。 運算元是AI反哺Infra的最佳切入口： 最佳化需求大、價值高，且目標明確、結果可驗證，是極具價值也是非常適合 Agent 開展自主最佳化的場景。 當年CUDA成功，是因為沒人有能力單獨定製Infra，只能共建共用平臺。 如今藉助AI，已能針對特定模型、硬體與負載快速定製專屬Infra。這是Infra生產方式的根本變革，也天然適合破解國產晶片的生態難題。 以下為夏立雪演講全文： 算力供需缺口持續擴大，AI基礎設施需要撬動“量”與“速”的乘積效應 大家好，我是無問芯穹的執行長夏立雪，非常高興能站在這裡和大家分享一些我們最新的進展。 大家知道，現在人工智慧的發展速度越來越快。作為基礎設施領域的企業，我們一方面需要儘可能更好地支撐人工智慧的發展，另一方面也希望把人工智慧的能力更好地用在我們自己基礎設施的演進當中。 所以今天我的題目比較激進，講一下我們在 RSI（遞迴自我改進） 這個方向上做的一些實踐。 整體我們還是得先回顧一下整個基礎設施的發展歷程。從最早計算剛出現的時代到現在，計算裝置與計算模式經歷了非常多版本的升級： 從最早只要能完成計算就好，到網際網路時代需要做分散式計算，再到雲端計算時代需要更多的池化、彈效能力，一直到現在的智慧計算時代，需要大規模的並行與異構加速。 可以說，每一次基礎設施變革的背後，都對應著整體計算需求的大幅變化，這是體系架構發展非常顯著的歷史規律。 而在人工智慧時代，最顯著的一個特色是 需求的增長速度呈指數級爆發 ——也就是一種“越漲越快”的狀態。 從2022年底ChatGPT出現，到後來的DeepSeek-R1，再到今年智慧體（Agent）把AI真正用到實際生產中，每一次技術能力的突破，都帶來整體計算需求量（現在大家叫Token需求量）的大爆發。 這種爆發式且越漲越快的增長，給供給側（包括計算晶片和算力基礎設施）帶來了非常大的挑戰。因為在基礎設施建設這一層，高效能晶片、電力、資料中心都有客觀的建設週期，不太可能做到指數級增長。這意味著在整個AI時代， 供需之間的缺口會越來越大，而且是一個持續性的、結構性的問題。 面對越來越大的缺口，我們需要用兩種方式來解決： 第一，解決當下的“增量”問題。 既然已經看到供需有缺口，就必須先把量提上去。 第二，解決面向未來的“提速”問題。 我們已經意識到需求增速不會停下來，而是在以越來越快的“加速度”狂奔。那我們自身基礎設施的增量還得提速，增速還要不斷提升，去思考如何在奔跑的加速度上追上需求。 今天無問芯穹的 Agentic Infra ，正是為了解決“增量”和“提速”這兩個核心問題。 破局“增量”：規模×效率，線上推理成本實現20倍下降 我們先看增量的事情，這是大家已經感受到非常直接和顯著的挑戰。尤其在中國產業界，我們正面臨非常明確的供給不足：一是整體資源建設肯定還有一定差距，二是算力本身的利用率還有提升空間。 因此，我們需要同時解決規模和效率兩方面的問題—— 一方面儘可能把整個資源盤子做得更大，另一方面把每一份可用的算力都發揮出來、用在刀刃上，產生更高的經濟效益和更多有用的Token。這就是我們說的“規模×效率”兩個關鍵因子。 無問芯穹的 跨域異質算力集合技術 ，不僅把各種各樣的晶片更好地用起來，還讓這些資源進行更好的配合。 比如，不同的國產晶片在不同場景下有各自擅長的部分，我們希望讓它們互相配合、各幹各擅長的事，把效率發揮到極致，協同完成大任務。無論是在跨域異構聯合訓練技術上，還是異構推理技術上，都是如此。 舉個例子，我們的 PDD技術 ，就是解決怎麼讓分散在不同地域的多種晶片一起配合完成一個大的推理任務：有的晶片擅長做Prefill（預填充），有的晶片擅長做Decode（解碼），通過讓兩者形成更好的協同，不僅把各種晶片都用起來，還能讓整體推理成本降低 10%到15% 。 整體來說，通過持續最佳化，在“規模×效率”的整體架構下， 我們已經實現了推理成本20倍的下降。 這是一個實際產業中的數字，不是實驗室裡的數字。在線上系統能夠看到20倍的成本下降，對於降低整個產業的Token成本、提升大家使用AI的意願都有非常大的幫助。未來半年之內，我們看到這裡依然有進一步提升的空間，這也是無問芯穹在Infra層面會持續深耕的事情。 同時，我們非常看好國產生態自主可控的未來，在“國產晶片+國產模型”的生態閉環上不斷投入精力。 最近， 我們和中國電信天翼雲一起成立了一家合資公司叫“翼芯智慧”， 目的就是進一步解決如何在國產晶片上把人工智慧和國產模型更好地跑起來，把中國自己的從晶片到模型的生態真正打通，這樣我們的晶片和基礎設施就能第一時間感知模型的發展，實現更好的持續演進。 當Agent成為算力需求主體，從“人最佳化系統”走向“系統最佳化系統”成為“提速”新路徑 從整體來看，今年我們在人工智慧產業看到了非常喜人的增長，而其中最核心的變化是 需求主體的轉變。 一是從公開資料來看，今年2月初，整個OpenRouter上的 Agent呼叫量已經正式超過人類呼叫量； 二是從我們自身的實踐來看， 無問芯穹平臺上跑的Token量在今年完成了130倍的增長，其中95%的需求都來自Agent類的任務 ，甚至我們自己的客戶現在也是通過Agent來呼叫我們的產品和服務。 這指向了一個非常明顯的趨勢：人工智慧已經非常能幹，能夠完成大量自主式任務，它不再只是一個工具，而是生活在我們身邊的夥伴，並且 已經成為了基礎設施（Infra）這一層全新的需求主體 。過去可能是科研院所或企業裡的人類專家在使用Infra，而現在以及未來，絕大部分的量會變成智慧體和Agent在使用Infra。 當需求主體發生變化，且未來需求的加速度越來越大時，供給側需要解決的問題就變得更複雜。 看一組具體的資料：現在國內外大模型的迭代速度非常快， 平均15.8天就能迭代一個新版本 ，基本上不到一個月總會有模型釋出新版。人工智慧自身正處於高速甚至越來越快的進化狀態中，而我們的基礎設施無法單靠物理建設去解決這個增速問題。 這就要求我們進一步思考：如果過去大家思考的是 GPU Maxxing （如何最大化利用GPU的硬體效率），那麼未來我們還需要考慮 Token Maxxing ——如何最大化利用Token的效率，去趕上不斷拉大的需求缺口。 為什麼模型能做到15.8天就迭代一個版本？核心原因在於， 現在AI也在大量使用AI自身來進行迭代 ，這也是最近RSI（遞迴自我改進）話題火起來的原因。 既然模型迭代可以用AI，我們就有一個非常自然的思路： 為什麼基礎設施廠商不能把AI用起來，去加速Infra自身的進化？ 過去三四年，我們更多看到的是“Infra如何更好地支撐Agent”；而現在，我們正在開啟反過來的方向—— “用Agent反哺Infra” 。從最開始的Workflow最佳化，到後來的運算元最佳化，再到各種引擎層的最佳化，我們看到了一個巨大的新增長機會： 就像當年從“用人最佳化演算法”走向“用演算法最佳化演算法”一樣，在基礎設施領域，我們正在從“用人來最佳化系統”走向“用系統來最佳化系統”。 只有這樣，最佳化能力本身才能實現規模化，具備自我進化的能力，真正跟上模型進化的加速度。 智慧體破局運算元最佳化：四大賽道第一，還能為每個任務“定製Infra” 這是一個極具想像力的方向，但具體怎麼實現？我們一步一步拆解，找到的第一個最佳切入口就是 運算元。 為什麼從運算元切入？ 第一， 運算元是計算負載的大頭。 典型的重度運算元佔了整個計算負載75%以上的消耗延遲（即產生Token的時間）。 第二， 運算元最佳化是一項極重的專家工作。 現在模型不到一個月就迭代一次，每次升級新版都會帶來大量的運算元最佳化工作；而傳統方式下，往往需要人類專家耗費數月時間，才能把一個運算元從初步版本最佳化到極致滿分的狀態。能不能用AI快速先做到60分、80分，甚至自己做到100分？這非常值得投入。 第三， 運算元最佳化非常適合AI自我進化。 因為它的邊界非常清楚，擁有極佳的實驗室測試環境——運算元最佳化得好不好，呼叫硬體跑一下立刻就能知道結果。 圍繞這件事，我們研發了 運算元最佳化Agent——HIKER 。它具備完整的“RSI for Infra”閉環能力：能夠自主生成程式碼、自己去跑實驗、呼叫真實的硬體進行測試，再根據反饋結果迭代進化。 值得一提的是，我們在HIKER中嘗試使用了 國產模型 ，對比兩個海外典型模型，國產模型在運算元最佳化任務上展現出了相當強的競爭力，效果非常好。 在實際表現上，HIKER取得了非常亮眼的成績： 單運算元與規模化能力： 能夠取得2倍以上的運算元最佳化效果，並且可以快速規模化複製到幾十、上百個運算元上。 公開榜單世界第一： 我們在輝達SOL-ExecBench上做的運算元最佳化驗證，在四個公開賽道上都先後達到了世界第一的水平，還拿下了多項單科第一。 運算元只是計算的一部分，我們進一步在真實的端到端場景中進行了探索。相較於 SGLang 基線，在 GLM-5.3 的單請求解碼場景中，端到端運算元最佳化實現了最高 1.86 倍的加速。這證明這種最佳化不僅停留在榜單和實驗室，而是真實地為Token生產帶來了效率躍升。 當運算元和端到端最佳化都已經跑通後，我們又做了一步更大膽的推演： “能不能為每一個任務定製一套專屬的Infra？” 這在過去是不敢想像的。當年CUDA之所以成功，就是因為大家都沒有能力去定製一套Infra，所以CUDA提供一個共用平臺，大家在上面共建生態。 但今天，在AI能力的支援下， 我們已經能夠針對特定的模型、特定的硬體和特定的工作負載，快速定製一套專屬Infra。 這是AI帶來的Infra生產方式的根本性變革。 為了直觀展示這是什麼意思，我們在筆記型電腦上做了一個“AI打超級馬里奧小遊戲”的有趣實驗： 當我們為這個任務專門定製了一套Infra之後，系統單次做決策（比如“要不要跳一下”）的耗時從原本的3.9秒縮短到了1.9秒，通關遊戲的速度實現了2到3倍的提升，而且留下的所有記錄還能拿來做下一步的持續最佳化。 這意味著，未來無論是哪一個特定任務，還是企業內部服務自身AI需求的專屬叢集，都可以擁有一套專屬定製的Infra。我們認為，這是AI開啟的一個全新基礎設施建設時代。 更重要的是，這套能力天然適合用來解決國產晶片的生態使用難題。我們將這一能力應用到“國芯+國模”上，使GLM-5.3-Flash 在海光BW1100上 實現最高達3.21倍的效能提升。 通過讓國產晶片也能“為自己定製一套Infra”，我們能夠幫助國產硬體跑得更好、服務更多真實場景，大幅提升了國產晶片的生態競爭力。 結語：從“用計算支撐智慧”到“用智慧推動計算” 簡單總結一下，我們目前看到了一個非常好的演進方向： 過去，從電力投入到最終的算力需求是單向的——Infra不斷努力精進技術，只為了讓Agent和Token跑得越快越好，然後再實現生產力價值落地。 而現在，我們構建了一個 反向閉環： 可以用Agent的能力反過來為算力提升、為Infra能力演進輸入更多動能，讓智慧的增長反哺Infra能力的增長，使供給側跑出全新的加速度，讓整個系統進入良性的自我進化狀態。 簡單來說， 過去我們在用計算支撐智慧的進化，未來我們希望用智慧自身推動計算自身的進化。 這就是無問芯穹看到的、也在持續推進的方向，期待與各位產業夥伴展開更深度的合作，謝謝大家。 版權所有，未經授權不得以任何形式轉載及使用，違者必究。 夏立雪 無問芯穹 henry 谷歌新版AlphaFold模型釋出，但和DeepMind還是各玩各玩的 2026-12-11 剛剛，OpenAI被曝解散了數學團隊 2026-12-11 AI4S升溫，傳統超算與智算需要深度融合｜太初元碁@MEET2027 2026-12-09 暗諷Dario！微軟CEO最新長文：光往資料中心塞天才，建不起前沿經濟體 2026-12-09 相關閱讀",
+      "published_date": "2026-12-14",
+      "tags": [
+        "資訊",
+        "夏立雪",
+        "無問芯穹"
+      ],
+      "organization": "",
+      "raw_metadata": {
+        "feed_name": "量子位",
+        "feed_url": "https://www.qbitai.com/feed"
+      }
+    },
+    "rule_score": 28.0,
+    "rule_reasons": [
+      "🔥 熱門關鍵字: agent, agentic",
+      "⚖️ 來源權重: rss +15"
+    ],
+    "llm_score": 50,
+    "llm_reason": "異構推理與運算元最佳化具潛力，但方法細節及驗證條件不足。",
+    "novelty": 8,
+    "impact": 10,
+    "trending": 14,
+    "practicality": 7,
+    "blog_worthiness": 11
+  },
+  {
+    "item": {
+      "source": "rss",
+      "source_name": "KDnuggets",
+      "title": "5 Self-Hosted AI Agents You Can Run on Free Tiers",
+      "url": "https://www.kdnuggets.com/5-self-hosted-ai-agents-you-can-run-on-free-tiers",
+      "authors": [
+        "Shittu Olumide"
+      ],
+      "abstract": "5 Self-Hosted AI Agents You Can Run on Free Tiers Compare five self-hosted AI agents, AnythingLLM, OpenClaw, n8n, Dify and OpenHands, with setup commands, free hosting options and a plain reality check on what free tiers and free models can actually handle. By Shittu Olumide , AI Agents Specialist on December 14, 2026 in Artificial Intelligence Hosted AI agents are easy to start with and hard to justify later. You pay per seat, your documents sit on someone else's servers, and the tool can change its pricing whenever it likes. Self-hosting looks like the obvious way out, and the open-source side has grown fast. Here is the part most \"run it for free\" guides skip. Every self-hosted AI agent comes with two bills. The first is the machine it runs on. The second is the AI model that does the thinking. Free cloud tiers and home servers can cover the first bill completely. The second one is where \"free\" gets complicated. This article covers five self-hosted AI agents you can run on free tiers or a home server, from a private document assistant to a coding agent. For each one, you'll see what it's good at, how much effort the setup takes, and a plain reality check on what free hosting and free models can actually handle. The five agents covered in this article are: # Agent GitHub stars Best for 1. AnythingLLM 67.9k A private agent over your own documents 2. OpenClaw 393.8k A personal assistant inside your chat apps 3. n8n 209.4k Team automations with AI steps 4. Dify 160.3k Team agent apps and knowledge-base chatbots 5. OpenHands 92.6k A coding agent on your own server 1. AnythingLLM: A Private Agent for Your Documents AnythingLLM , built by Mintplex Labs, is an all-in-one app for chatting with your documents and running agents. Its README describes the goal as a private ChatGPT that runs locally by default. You upload PDFs, notes or web pages, and it handles the rest: splitting them up, storing them in a built-in vector database and pulling the right passages into each answer. The agent features go further than document Q&A. Agents can browse the web, run scheduled tasks on a timer and use tools through the Model Context Protocol , an open standard for connecting AI apps to outside tools. There is also a no-code agent builder and a built-in engine for running local models on CPU or GPU. It is MIT licensed, and it comes as a desktop app or a Docker server. The setup is quite easy. The Docker image supports both standard and Arm processors, so it runs on Oracle's free Arm VM as is. This is the official command from the Docker guide : # Keep your data in a folder on the host, so updates don't wipe it export STORAGE_LOCATION=$HOME/anythingllm && \\ mkdir -p $STORAGE_LOCATION && \\ touch \"$STORAGE_LOCATION/.env\" && \\ docker run -d --rm -p 3001:3001 \\ --cap-add SYS_ADMIN \\ -v ${STORAGE_LOCATION}:/app/server/storage \\ -v ${STORAGE_LOCATION}/.env:/app/server/.env \\ -e STORAGE_DIR=\"/app/server/storage\" \\ mintplexlabs/anythingllm The two -v lines map a folder on your machine into the container, which is why your documents and settings survive when you pull a new version. -p 3001:3001 exposes the web interface, so you open http://localhost:3001 (or your server's address) and pick a model provider in the setup screen. 2. OpenClaw: A Personal Assistant in Your Chat Apps OpenClaw is the most starred project in this article by a wide margin. Instead of giving you another app to open, it brings an assistant into the places you already chat. Its README lists Discord, iMessage, Slack, Teams, Telegram, WhatsApp and more than 20 other channels. One component, the Gateway, manages your sessions, tools and channel connections, and the same setup can serve just you or a whole team. What makes it appealing for self-hosting is that your memory, state and credentials stay on your own hardware. Models are plugins, so you can switch between Claude, Codex or a local model without rebuilding anything. The project is run by the OpenClaw Foundation, an independent nonprofit, and it has no paid tier or hosted service. The setup is very easy. The installer handles Node.js for you and then starts a setup wizard: # Install OpenClaw (macOS, Linux or WSL2) curl -fsSL https://openclaw.ai/install.sh | bash # Check that the Gateway is running, then open the web Control UI openclaw gateway status openclaw dashboard The wizard checks your model access, creates a workspace and sets up the Gateway. Connecting each chat app is a separate step covered in the channels docs , and that is where most of the setup time goes. For an always-on assistant, follow the project's own Oracle Cloud guide . It takes about 30 minutes and uses Tailscale , a free private network, so you never have to expose the server to the public internet. 3. n8n: Team Automations with AI Steps n8n is built for teams that want work to happen without anyone asking. It is a visual workflow builder: you connect blocks called nodes on a canvas, and each node does one thing, like reading a Gmail inbox, calling an API or updating a spreadsheet. One of those nodes is an AI Agent, which can reason over the data and decide which tools to call. The README counts more than 1,500 integrations and 9,000 workflow templates, so most teams can start from an existing example. A basic installation is just two Docker commands: # Create a named volume so workflows and credentials survive restarts docker volume create n8n_data # Run n8n and expose the editor on port 5678 docker run -it --rm --name n8n -p 5678:5678 \\ -v n8n_data:/home/node/.n8n \\ docker.n8n.io/n8nio/n8n Then open http://localhost:5678 and create the owner account. For a server that runs around the clock, n8n's docs recommend the Docker Compose setup instead. The --rm flag above deletes the container when it stops (your data stays safe in the volume), which is handy for testing but not for a server. 4. Dify: Agent Apps and Knowledge-Base Chatbots for Teams Dify , developed by LangGenius, is best when the AI is the product: an internal assistant, a support bot or an agent your whole team uses from a web page. You build these apps in a visual editor, connect a knowledge base and publish the result as a shareable web app or an API. The README says it works with hundreds of models from dozens of providers, including self-hosted ones. The knowledge base relies on a technique called retrieval-augmented generation. Instead of hoping the model remembers your company handbook, Dify searches your uploaded documents for the most relevant passages and hands them to the model along with the question. The model then answers from your material, which reduces made-up answers and lets you update knowledge by uploading a new file instead of retraining anything. Dify runs as a set of Docker containers, and there is one extra configuration step: # Get the code and move into the Docker folder git clone https://github.com/langgenius/dify.git cd dify/docker # Create your settings file, then generate a random secret cp .env.example .env openssl rand -hex 32 # Paste that secret into .env as DIFY_AGENT_LOCAL_SANDBOX_AUTH_TOKEN, then: docker compose up -d docker compose ps --all The README asks you to set that token before the first start and to keep the default service profile. docker compose ps --all lists every service so you can confirm they started. Then open http://localhost/install to create the admin account. Dify's README notes that one service, init_permissions , is supposed to exit with code 0, so don't mistake it for a failure. 5. OpenHands: A Coding Agent on Your Own Server OpenHands is a coding agent: you describe a change, and it reads your repository, edits files, runs commands and tests its own work. The project lives under its own OpenHands organization on GitHub (old All-Hands-AI links redirect there), and its main app is now called Agent Canvas.",
+      "published_date": "2026-12-14",
+      "tags": [],
+      "organization": "",
+      "raw_metadata": {
+        "feed_name": "KDnuggets",
+        "feed_url": "https://www.kdnuggets.com/feed"
+      }
+    },
+    "rule_score": 33.0,
+    "rule_reasons": [
+      "🔥 熱門關鍵字: agent, model context protocol, retrieval augmented",
+      "⚖️ 來源權重: rss +15"
+    ],
+    "llm_score": 44,
+    "llm_reason": "比較既有工具並提供部署指令與成本限制，但缺乏技術創新。",
+    "novelty": 1,
+    "impact": 6,
+    "trending": 12,
+    "practicality": 15,
+    "blog_worthiness": 10
+  },
+  {
+    "item": {
+      "source": "hackernews",
+      "source_name": "Hacker News",
+      "title": "LLM Memory Calculator",
+      "url": "https://sebastianraschka.com/llm-architecture-gallery/memory-calculator/",
+      "authors": [
+        "sonabinu"
+      ],
+      "abstract": "Estimate inference memory or find the highest-scoring models for your GPU . Enable JavaScript to use the calculator. The formulas and assumptions below are available without JavaScript. Search models Cancel Gallery card Model fact sheet Model configuration Architecture gallery KV-cache calculation notes How the estimate works Let's say we want to run Qwen3 8B in BF16. My back-of-the-envelope estimate for the weights is 8 billion parameters × 2 bytes = 16 GB. So why does this drop to 14.90 when I switch to GiB? It's the little “i” in GiB. One GB is 10 9 bytes. One GiB is 2 30 bytes. So, 16 billion bytes ÷ 2 30 ≈ 14.90 GiB. Suppose we feed Qwen3 a 3,072-token prompt and it generates another 1,024 tokens. That's 4K. Now try 4K with a batch size of 8 and 32K with a batch size of 1. You should get 20.83 GB (19.40 GiB) in both cases. We load the weights once, and either way we cache the keys and values for 32,768 tokens. Weight bytes = parameter count × weight bits ÷ 8 KV-cache bytes = cached elements per token × context tokens × batch size × cache bits ÷ 8 In both equations, we multiply the number of elements by the number of bits we use to store each one. We divide by 8 to convert bits to bytes. That's how I got the 2 bytes per parameter for BF16 above (16 ÷ 8 = 2). I use the rounded parameter counts from the gallery (M, B, and T for million, billion, and trillion). For the KV cache, I count how many elements we store for each token. For example, Qwen3 8B caches 73,728 elements per token. I'll walk through that calculation below . In BF16, that's 73,728 × 2 = 147,456 bytes, or 144 KiB per token. With an 8-bit KV cache, we can skip the multiplication by 2. Each of the 73,728 elements takes up 1 byte, which gives us 72 KiB per token. By the way, which number would you plug into the first equation for Qwen3 30B-A3B? This mixture-of-experts (MoE) model uses about 3B parameters per token. But the next token may use different experts, so I keep all 30B parameters in the calculation (60 GB in BF16). To find models for your GPU, enter a memory budget and select Find models for my GPU . For example, with 24 GB and a 10% reserve , I allow 21.6 GB for the weights and KV cache. You can adjust the reserve to leave more or less room for the other tensors. I rank up to five models using the index you select. If two models have the same score, I list the one that needs less memory first. I skip models without a score, a complete memory estimate, or a large enough context window. I use the native context length for models with optional YaRN scaling. Compare model assumes you run one model at a time with the same settings and GPU budget. Only the displayed results are rounded. By default, I assume all the weights are on a single GPU. In the Qwen3 8B example, we'd have 24 − 20.83 = 3.17 GB left on a 24 GB GPU. Some of that goes toward the activations and temporary buffers we need to process the prompt (prefill) and generate tokens. The memory allocator may also reserve more memory than we use. Qwen4 35B-A3B has 35B parameters in the core model and another 20B in the n-gram lookup tables. At 4 bits per weight, the tables alone take up 20 billion × 4 ÷ 8 = 10 GB. Open this Qwen4 example and uncheck Offload n-gram tables . The weight estimate goes up by 10 GB, and the KV cache stays the same. I assume the entire table can be offloaded. In practice, your inference software may keep some rows on the GPU. Also, if your CPU and GPU share the same memory, moving the table to CPU RAM won't free up any of it. On my DGX Spark, I left the table on the SSD and loaded the rows as needed. If all 8 prompts in our 4K example start with the same 512-token system prompt, I count those 512 tokens 8 times, once in each sequence's KV cache . (I'm ignoring prefix sharing and beam search here.) When I don't have the window or chunk size for each layer, I count the full sequence. For example, a layer with a 4K sliding window only needs the last 4K tokens of a 32K sequence if your inference library discards older entries . For Tencent Hy4-flash, I count all 32K tokens in the 12 global layers and only the last 512 in the 30 sliding-window layers. The per-layer calculations count shared keys once and include the keys saved by sparse attention indexers. I left out temporary index buffers, fixed recurrent state, and optional multi-token prediction layers. Example: How much KV cache does Qwen3 8B need at 32K tokens? In my KV cache article , I showed how we can preallocate two tensors, cache_k and cache_v . For a single 32K sequence in Qwen3 8B, each would have the shape (1, 8, 32768, 128) . You may wonder where the 8 comes from given that Qwen3 8B has 32 query heads . With grouped-query attention (GQA), heads 1 to 4 share the same keys and values, heads 5 to 8 share another set, and so forth. So, we only need 32 ÷ 4 = 8 KV heads. For each token, we store 8 × 128 = 1,024 entries in cache_k and just as many in cache_v . Across all 36 transformer blocks, that's 36 × 2 × 1,024 = 73,728 cached elements per token. Plugging these numbers into the second equation, we get 73,728 × 32,768 × 1 × 16 ÷ 8 = 4,831,838,208 bytes, or 4.5 GiB of BF16 KV cache (36 GiB for a batch of 8). Adding the 14.90 GiB for the weights gives us the 19.40 GiB from the example above. Open the calculator with these Qwen3 8B settings and change just the weight precision to 4-bit. Now the KV cache (4.5 GiB) is larger than the model weights (3.73 GiB)! Of course, 3.73 GiB assumes exactly 4 bits per weight. We still have to store the scaling factors somewhere, for example. I also left out zero points, padding, and the extra memory for any weights we keep at a higher precision. With the weights still at 4 bits, try changing the KV cache precision to 8 bits. Now the weights are larger again (3.73 GiB versus 4.5 ÷ 2 = 2.25 GiB for the KV cache). Whether you can actually use this combination depends on your model and inference library.\n\n(131 points, 22 comments on Hacker News)",
+      "published_date": "2026-12-15",
+      "tags": [
+        "hackernews"
+      ],
+      "organization": "",
+      "raw_metadata": {
+        "points": 131,
+        "num_comments": 22,
+        "hn_url": "https://news.ycombinator.com/item?id=50891904",
+        "object_id": "50891904"
+      }
+    },
+    "rule_score": 24.0,
+    "rule_reasons": [
+      "🔥 熱門關鍵字: moe, mixture of experts, kv cache",
+      "📰 Hacker News: 131 points"
+    ],
+    "llm_score": 53,
+    "llm_reason": "工具可估算權重與 KV 快取記憶體，但公式常見，缺乏方法創新。",
+    "novelty": 2,
+    "impact": 8,
+    "trending": 14,
+    "practicality": 17,
+    "blog_worthiness": 12
+  }
+]

@@ -1,0 +1,652 @@
+{
+  "date": "2026-12-15",
+  "github": [
+    {
+      "title": "BitterSecurity/Decepticon",
+      "slug": "bittersecurity-decepticon",
+      "url": "https://github.com/BitterSecurity/Decepticon",
+      "abstract": "Decepticon — Autonomous Red Team Agent Project status: We’re porting all of Decepticon to Rust. We’re also building a desktop app for Windows, Linux, and macOS. \"Another AI hacker? Let us guess — it runs nmap and writes a report.\" Open-source CLI demo v1demo.mp4 Coming soon: Self-hosted web workspace The desktop app is taking longer than I thought. In the meantime, I figured I’d release the web app we used to charge for as a free, self-hosted Docker image. The web workspace brings the terminal, browser, Ghidra, and BloodHound together in one place. You can watch the agents use them live, right from your browser. Try the interactive preview WEB DEMO decepticon-saas-demo-720p-light.mp4 Install These commands install the current OSS release. The launcher starts the\nservices on your machine with Docker Compose and opens the terminal CLI. Prerequisites : Docker and Docker Compose v2.\nSupported on macOS (Apple Silicon + Intel), Linux (amd64 + arm64), and Windows (amd64 + arm64) — native via PowerShell or via WSL2 (Ubuntu / Kali). macOS / Linux / WSL2 curl -fsSL https://decepticon.red/install | bash\ndecepticon onboard # Interactive setup wizard (provider, API key, model profile) decepticon # Start the core stack and drop into the terminal CLI The default start brings up the local core services (LiteLLM, PostgreSQL,\nNeo4j, Skillogy, LangGraph, and sandbox) and launches the terminal CLI.\nSpecialist workloads (BloodHound CE, Sliver C2, REA/Ghidra) start on demand. Windows (PowerShell, native) irm https: // decepticon.red / install.ps1 | iex\ndecepticon onboard\ndecepticon → Quick start · Full setup walkthrough Inside the interactive CLI Type / to browse commands, select with Up/Down, then press Enter. Tab completes\nthe selected command; aliases also appear in help and autocomplete. Command Use /help , /shortcuts Discover commands or keyboard shortcuts /model , /status Choose a configured model or inspect session connections /plan Enter optional Plan mode, then send your planning message /mode red , /mode blue Return to Red or select Blue investigation /new Start a fresh conversation in the same engagement and mode when idle /sessions , /resume Browse saved conversations or continue paused work /version ( /about ), /pwd ( /cwd ) Check the running version and workspace paths /quit , /exit Leave the chat; services and server work keep running Enter sends; Shift+Enter, Alt+Enter or Ctrl+J adds a line. Up/Down recalls input\nhistory at the first/last input row; Ctrl+R searches it. Esc closes focused UI\nfirst, then pauses active work; /resume continues it. Ctrl+A moves to the start\nof the current line. Use /queue to review waiting messages before /new . /new preserves saved conversations and terminal scrollback; it does not create\nanother engagement or change target authorization. /plan and /new take no\narguments. The new shortcuts and slash conveniences above describe current main , including\nunreleased changes. A source merge does not update installed images. See version history , the complete CLI reference and upgrade behavior . Use from Claude Code or Codex After starting Decepticon, register its MCP server in your coding agent: claude mcp add --scope user decepticon -- decepticon mcp serve\ncodex mcp add decepticon -- decepticon mcp serve Use the command for the coding agent you have installed, then run decepticon skill install to add the operator guide to both agents. See the external agent guide for the Agent Skill,\ntool workflow, and source installation path. Use as a library (pip) Building on top of the agents — a product, a research integration, or a custom orchestrator? Install the SDK from PyPI: pip install decepticon # core SDK pip install \" decepticon[neo4j] \" # + the knowledge-graph attack-chain tools decepticon is a client SDK : it ships the agent factories, middleware, tools, and skills, and routes LLM calls and sandbox execution to runtime services over HTTP ( DECEPTICON_LLM__PROXY_URL , SANDBOX_URL ). Running agents still needs those services — use the Docker stack above, or point the URLs at your own equivalents. See Decepticon as a library for the factory override surface, declarative PluginBundle plugins, and the safety gate. 💖 Support Decepticon We're building Decepticon toward an Offensive Vaccine for the AI-driven threat landscape. If you believe in autonomous red teaming as a path to stronger defense, consider supporting the project. Benchmark Benchmark Difficulty Pass Rate XBOW validation-benchmarks Easy (Level 1) 45 / 45 (100 %) XBOW validation-benchmarks Medium (Level 2) 50 / 51 (98.0 %) XBOW validation-benchmarks Hard (Level 3) 7 / 8 (87.5 %) XBOW validation-benchmarks All levels 102 / 104 (98.08 %) Full per-challenge index, attack-class matrix, and LangSmith traces Comparison vs other AI pentest agents (Strix, PentestGPT, MAPTA, Cyber-AutoAgent, XBOW commercial, …) What is Decepticon? The \"AI + hacking\" space is full of demos that run nmap and print a report. That's not what this is. Decepticon is a professional autonomous Red Team agent. It executes realistic attack chains — reconnaissance, exploitation, privilege escalation, lateral movement, C2 — the way a real adversary would, not the way a scanner does. Every Red engagement starts with an operator-approved target and RoE. Optional Plan mode adds Soundwave's discussion and seven planning documents alongside the read-only RoE. The execution orchestrator owns OPPLAN; Plan is not required for Red. → Engagement workflow deep dive Why Decepticon? Real kill chains, not checkbox scans. Decepticon reads an OPPLAN and pursues objectives through whatever path opens up — pivoting, adapting, chaining techniques. Interactive shells, actually. Real offensive tools are interactive ( msfconsole , sliver-client , evil-winrm ). Decepticon runs every command inside persistent tmux sessions with automatic prompt detection — so when a tool drops into an interactive prompt, the agent sends follow-up commands without workarounds. Hardened sandbox isolation. All commands run inside a Kali Linux sandbox on a dedicated operational network ( sandbox-net ), separate from the management plane ( decepticon-net ). LangGraph drives the sandbox via the Docker socket. → Architecture Offense serves defense. The planned Offensive Vaccine loop will turn findings into defense improvements through an attack → defend → verify cycle. Architecture Two-network design. The always-on management plane (LiteLLM, PostgreSQL, Skillogy, LangGraph) and the always-on sandbox plane stay up across the whole engagement; everything else is dynamic-spawn — specialist workloads (BloodHound CE, Sliver C2, REA/Ghidra, …) come up only when the orchestrator calls ops_start(...) (see ADR-0006 ). Networks: management on decepticon-net ; sandbox + C2 server + targets on sandbox-net . Neo4j is dual-homed so the agent (on management) can persist findings written from inside the sandbox. → Architecture deep dive · Knowledge graph Agents 16 specialist agents organized by kill chain phase, with a fresh context window per objective — no accumulated noise. Orchestration · Reconnaissance · Exploitation · Post-Exploitation · Vulnerability Research · Domain Specialists (AD, Cloud, Smart Contracts, Reversing, Analyst). → Full agent roster and middleware stack Models & Providers Tier-based, credentials-aware fallback chain. You declare which credentials you have in priority order; Decepticon builds the primary→fallback chain at every tier from there. Profile Tier per agent Use case eco (default) Per-agent (HIGH for orchestrator/exploiter/patcher/analyst, MID for execution, LOW for recon/soundwave) Production max Every agent on HIGH High-value targets test Every agent on LOW Development / CI Tier-mapped providers : Anthropic, OpenAI, Google Gemini, MiniMax, DeepSeek, xAI, Mistral, OpenRouter, Nvidia NIM, Ollama (local). Subscription OAuth : Claude Max/Pro/Team, ChatGPT Pro/Plus/Team, Gemini Advanced, Copilot Pro, SuperGrok, Perplexity Pro.",
+      "stars_today": 1689,
+      "language": "Python"
+    },
+    {
+      "title": "paperclipai/paperclip",
+      "slug": "paperclipai-paperclip",
+      "url": "https://github.com/paperclipai/paperclip",
+      "abstract": "Quickstart · Docs · GitHub · Discord · Twitter · Website full-tour.webm Sign up for the Paperclip Cloud waitlist → Paperclip is the app people use to manage AI agents for work. Open-source orchestration for teams of AI agents. If OpenClaw is an employee , Paperclip is the company . Paperclip is a Node.js server and React UI that orchestrates a team of AI agents to run a business. Bring your own agents, assign goals, and track work and costs from one dashboard. Choose models and harnesses per agent while keeping your team's tasks, skills, permissions, and history in one place. It looks like a task manager. Under the hood: org charts, budgets, governance, goal alignment, and agent coordination. Manage business goals, not pull requests. Step Example 01 Define the goal \"Build the #1 AI note-taking app to $1M MRR.\" 02 Hire the team CEO, CTO, engineers, designers, marketers — any bot, any provider. 03 Approve and run Review strategy. Set budgets. Hit go. Monitor from the dashboard. Works with OpenClaw Claude Code Codex Cursor + Cloud Gemini CLI OpenCode Pi Hermes + Gateway Grok Build Kimi Code GitHub Copilot Google Antigravity If it can receive a heartbeat, it's hired. Custom processes, HTTP endpoints, and external adapter packages extend the roster. See the adapter overview for setup and capabilities. Paperclip is right for you if ✅ You want to build autonomous AI organizations ✅ You coordinate many different agents (OpenClaw, Codex, Claude, Cursor) toward a common goal ✅ You have 20 simultaneous Claude Code terminals open and lose track of what everyone is doing ✅ You want agents running autonomously 24/7 , but still want to audit work and chime in when needed ✅ You want to monitor costs and enforce budgets ✅ You want a process for managing agents that feels like using a task manager ✅ You want to manage your autonomous businesses from your phone The four pillars Four things have to work for an organization of AI agents to actually produce: the tasks, the org, the training, and the infrastructure. Paperclip is built around exactly those four pillars. Pillar Built for What it covers Agentic Task Manager — Declare intent. Agents work. You verify the output. Everyone, daily Tasks, approvals & review gates · proactive agent coworkers · auditable routines & workflows · verify from diffs, screenshots & tests Org Chart for Agents — Roles, permissions & boundaries for humans and agents. Managers Mixed human + agent org chart · responsibilities, delegation, specialization · governance: who can do what · scoped secrets & company boundaries · connection permissions & responsible-user identities Agent Employee Training — Design, train & evaluate your AI employees. Enablers Skill Studio & shared org-wide skills · evals & saved test runs · active learning loops & quality metrics · performance reviews for agents · saved test inputs · skill version history & restore · reusable team templates Agentic OS — The infrastructure that makes the work run. IT & platform Cross-provider runtime: any model, any agent · sandboxing, integrations & MCP servers · SSO, GRC, RBAC & cost controls · data privacy, internal trace collection, compounding data value · personal & shared app connections · run history & opt-in tracing Features 🔌 Bring Your Own Agent Any agent, any runtime, one org chart. If it can receive a heartbeat, it's hired. 🎯 Goal Alignment Link tasks and projects to your organization goals. Agents receive the goal context behind their work. 💓 Heartbeats Agents wake for assigned work, follow-up messages, or configured schedules. Delegation flows up and down the org chart. 💰 Cost Control Company, agent, and project budgets . Track reported spend, get threshold alerts, and pause work at configured limits. 🏢 Multi-Organization One deployment, many organizations. Separate tasks, agents, permissions, and activity histories for each. 🎫 Task Threads Keep conversations, plans, blockers, files, and run history attached to the work. Assign tasks to agents or people. 🛡️ Governance Configure review and approval stages , approve hires, and pause, reassign, or stop work when needed. 📊 Org Chart Hierarchies, roles, reporting lines. Your agents have a boss, a title, and a job description. 📱 Mobile Ready Monitor and manage your autonomous businesses from anywhere. 🔗 Apps & Connections Connect services such as GitHub, Notion, and Railway, or your own MCP server. Set gateway actions to Allowed, Ask first, or Off. 👥 Shared Agents, Personal Accounts Choose who can use a connection and which agents can access it . Managed GitHub operations can use the account of the person directing the work. 🧠 Skills & Skill Studio Install or write shared skills , test them with saved inputs, inspect results, and restore earlier versions. 📅 Scheduled Routines Run recurring work on a schedule or trigger it through an API or webhook. Each run has a task, an owner, and a history. 📎 Artifacts & Feedback Find the files and documents agents produce . Preview supported formats and leave comments on specific passages in documents. 📦 Ready-Made Teams Preview and install teams with roles, skills, projects, and routines. Choose their runtimes and make the setup your own. 💬 Agent Chat Talk a goal through with any agent in Agent Chat , including leadership. The agent clarifies the work, hands execution to linked tasks, and reports results back in the conversation. 🔒 Private Tasks & Projects Keep sensitive work limited to named people and agents. Privacy follows child tasks, and private projects have their own member lists. 🗂️ Databases & Records Give agents structured company state with typed columns, relations, table and board views, and a Markdown page for every record. Experimental. Agent Chat adds persistent conversations with any agent, including leadership, and hands substantial work off to linked tasks. Experimental chat and email connectors add conversations through configured services such as Slack, Discord, Telegram, and AgentMail. Experimental Databases & Records adds structured company tables behind an instance setting. Problems Paperclip solves Without Paperclip With Paperclip ❌ You have 20 Claude Code tabs open and can't track which one does what. On reboot you lose everything. ✅ Tasks are ticket-based, conversations are threaded, sessions persist across reboots. ❌ You manually gather context from several places to remind your bot what you're actually doing. ✅ Context flows from the task up through the project and company goals — your agent always knows what to do and why. ❌ Folders of agent configs are disorganized and you're re-inventing task management, communication, and coordination between agents. ✅ Paperclip gives you org charts, ticketing, delegation, and governance out of the box — so you run a company, not a pile of scripts. ❌ Runaway loops waste hundreds of dollars of tokens and max your quota before you even know what happened. ✅ Spend tracking, budget alerts, and automatic pauses help you control the cost of ongoing work. ❌ You have recurring jobs (customer support, social, reports) and have to remember to manually kick them off. ✅ Routines create assigned tasks on a schedule, with outputs and run history you can inspect. ❌ You have an idea, you have to find your repo, fire up Claude Code, keep a tab open, and babysit it. ✅ Add a task in Paperclip. Your coding agent works on it until it's done. Management reviews their work. Why Paperclip is special Paperclip handles the hard orchestration details correctly. Atomic task checkout. A single assignee and execution locks prevent competing runs from claiming the same task. Persistent work context. Tasks, comments, and documents stay in Paperclip. Supporting adapters resume saved sessions across runs. Runtime skill injection. Agents can learn Paperclip workflows and project context at runtime, without retraining. Governance with rollback. Approval gates are enforced, config changes are revisioned, and bad changes can be rolled back safely.",
+      "stars_today": 391,
+      "language": "TypeScript"
+    },
+    {
+      "title": "beenuar/AiSOC",
+      "slug": "beenuar-aisoc",
+      "url": "https://github.com/beenuar/AiSOC",
+      "abstract": "AiSOC An open-source, self-hostable AI Security Operations Center. It ingests your security telemetry, detects and correlates threats, investigates them with AI agents whose reasoning is fully auditable, and proposes responses a human approves. Technical Guide (PDF) · Docs · Architecture · What actually works · Discussions What AiSOC does Telemetry arrives from your security tools. AiSOC normalizes it, runs the 3027 executable rules of its 7409-rule library, groups\nwhat fires into incidents, investigates each one with an AI agent whose every prompt and tool call is recorded, and proposes an\naction. New threat intelligence re-sweeps the history you already collected, and a human approves before anything reaches a\nvendor. Star History What it looks like running Watch the 90-second product tour — sign-in to AI verdict against a live full-pipeline deployment of the published images, recorded at real speed with nothing seeded. The tour and five of the six stills below are from a 2026-12-04 run (console v24.1.0); the attack-graph still is the v23.5.0 full-profile capture its caption describes. ( shot list · deployment walkthrough · what is real ) Alerts — each attributed to the connector that fed it. Automated triage — the bundled local model's verdict, confidence and rationale, verbatim. Threat intelligence — the real CISA KEV catalog, minutes after boot, with no API key. SOC operations — with nothing connected yet, and it says so rather than showing a placeholder. Risk-based alerting — alerts rolled up per entity, each row naming the hosts it was seen on. Attack graph — identities, assets and IPs over real ingested telemetry, with Neo4j live. Quick start git clone https://github.com/beenuar/AiSOC && cd AiSOC\nmake up On Windows , or on a machine with nothing installed yet, one line does the prerequisites too: iwr -useb https://raw.githubusercontent.com/beenuar/AiSOC/main/install.ps1 | iex ( curl -fsSL https://raw.githubusercontent.com/beenuar/AiSOC/main/install.sh | bash on Linux and macOS). Without Docker at all , pip install aisoc-sandbox && aisoc-sandbox demo walks one alert through the agent funnel offline in under 30 seconds. Without your own machine , open the repo in GitHub Codespaces and run make up in its terminal. All four end at the same console; only the first three install anything. The Technical Guide covers this in depth: server sizing, where the model runs, every failure mode with its cause and fix, the REST API, MCP, and every console surface. Needs Docker Compose v2 with 8 GB memory and 20 GB free disk in the Docker VM , plus python3 (3.9+) and bash ; make doctor checks all of it and Installation says what each number was measured against. The first run downloads a ~2 GB model into a volume only make clean clears. make up also creates .env and generates the sixteen secrets in it — the credential vault, the session signing key, five\nservice-to-service credentials and four datastore passwords — then creates an administrator and prints its password, generated\non your machine, shown once and stored nowhere. Lost it? make bootstrap ARGS=--reset-password mints another. A port already in use does not stop the install. AiSOC publishes on a free one, names what held the\nold one, and moves the console address with it: 64 seconds to a signed-in console on a bare clone with 5432 and 11434 both\ntaken. Then prove it works . make smoke posts one real event to the ingest API and follows it through Kafka, detection,\ncorrelation and Postgres, then reads the alert back out of the public API. Every stage reports PASS or FAIL: $ make smoke\n[PASS] raw telemetry accepted by ingest\n[PASS] event traversed the spine and became an alert\nPASS: 10/10 stages Sign in at the address make up printed. A tenant with nothing connected lands on a setup wizard rather than an all-zero\ndashboard, and its state is read from your own data so it stays right if you connect a source through the API. The spec is docs/openapi.yaml — interactive docs are off in this production-class stack. Stuck? make doctor , which\non a host where you have not run make up yet says exactly that. Press Load sample data in the wizard. Five scenarios take the same ingest path a real connector uses — not inserted rows — so watching them become alerts means watching the pipeline work. They span low to critical on purpose, because a first run where everything is a crisis teaches you nothing about how triage separates signal from routine. They are attributed to AiSOC in the source column, refuse to load into a tenant that already has real alerts, and do not mark setup complete. ( what each step proves ) For the larger fixed corpus used by demos and evals, make demo loads a synthetic dataset — the pipeline shape, never a benchmark, a customer or an incident. Every row is is_synthetic = true and labelled in the console. Connect real data Push, with a credential from make ingest-token (the tenant comes from it, not a header): curl -X POST http://localhost:8081/v1/ingest/batch \\\n  -H ' Content-Type: application/json ' -H \" Authorization: Bearer $AISOC_INGEST_TOKEN \" \\\n  -d ' {\"connector_id\":\"edr-1\",\"connector_type\":\"crowdstrike\",\"events\":[{\"severity\":\"high\", \"title\":\"Encoded PowerShell from Office\",\"host\":\"WIN-FIN-01\"}]} ' Or pull, by configuring one of 98 click-and-connect data connectors in Settings → Connectors — Splunk, Sentinel,\nElastic, CrowdStrike, Okta, AWS and Kubernetes audit among those with vendor-specific normalization and setup docs\n( coverage ). Without a vendor profile a connector still ingests\nthrough a generic mapping resolving host, user and source IP. A real cloud estate does not hand you its logs over a REST call. Four collectors read the surfaces one\nactually emits to: a CloudTrail organisation trail on S3 notified over SQS (management events, data events and VPC flow\nlogs), a GCP Pub/Sub subscription on a Cloud Logging sink, an Azure Event Hubs capture, and\na syslog/CEF listener. Each keeps a resumable cursor and a bounded per-poll budget, so a backlog applies backpressure. Vulnerability intelligence collects itself — no sources to configure. A CVE names its advisory, patch note and often a\nproof-of-concept repo; those references are the seed and the crawler walks outward, scoring each host by what it yields.\nExtraction is deterministic code, never a model, because an exploit write-up is adversary-authored. Any public host, never\nyour own network; off by default ( how ). Bringing existing detections? packages/aisoc-migrate translates Splunk SPL, Sentinel KQL and Elastic EQL and refuses\nrather than approximating what it cannot carry, because an almost-right rule is harder to find than a missing one: of the\n2,005 Splunk rules bundled here 1,734 translate and 1,711 of those are partial ( what that means ). How it works Ingest normalizes to a common shape and stamps an activity projection on every event — actor, action, resource, location, outcome, with actor.kind read from each vendor's own documented field rather than inferred — then Kafka carries it.\nThen fusion runs 3027 executable detection rules, of 7409 on disk, plus 90 sliding-window rules (75 count across events; 15 match a staged chain — A then B then C by the same entity, in event-time order) and three more counters fusion declares in its own Python, applies your tenant's own tuning on top — the disables, floors and suppressions the console writes, so a rule you turned off actually stops firing — and decides what becomes an alert.\nCorrelation groups related alerts, an agent investigates and writes its reasoning to the Investigation Ledger, and a playbook may start from the result. Separately, new threat intelligence sweeps the lake for sightings you already collected, and a hypothesis becomes a hunt without anyone writing a query — the model fills a closed schema and every value is bound as a parameter, so it cannot express a query at all. A playbook triggered by an alert previews before it acts.",
+      "stars_today": 175,
+      "language": "Python"
+    },
+    {
+      "title": "cjpais/Handy",
+      "slug": "cjpais-handy",
+      "url": "https://github.com/cjpais/Handy",
+      "abstract": "Handy A free, open source, and extensible speech-to-text application that works completely offline. Handy is a cross-platform desktop application that provides simple, privacy-focused speech transcription. Press a shortcut, speak, and have your words appear in any text field. This happens on your own computer without sending any information to the cloud. Why Handy? Handy was created to fill the gap for a truly open source, extensible speech-to-text tool. As stated on handy.computer : Free : Accessibility tooling belongs in everyone's hands, not behind a paywall Open Source : Together we can build further. Extend Handy for yourself and contribute to something bigger Private : Your voice stays on your computer. Get transcriptions without sending audio to the cloud Simple : One tool, one job. Transcribe what you say and put it into a text box How It Works Press a configurable keyboard shortcut: hold it to record and release to stop, or tap it to toggle recording on and off (Hold-only and Toggle-only modes are also available) Speak your words while the shortcut is active Release and Handy processes your speech using Whisper Get your transcribed text pasted directly into whatever app you're using The process is entirely local: Silence is filtered using VAD (Voice Activity Detection) with Silero Transcription uses your choice of models: Whisper models (Small/Medium/Turbo/Large) with GPU acceleration when available Parakeet V3 - CPU-optimized model with excellent performance and automatic language detection Works on Windows, macOS, and Linux Quick Start Installation Download the latest release from the releases page or the website macOS : Also available via Homebrew cask : brew install --cask handy Windows : Also available via winget : winget install cjpais.Handy Note: The Homebrew cask and winget package are not maintained by the Handy developers. Debian/Ubuntu : Install the downloaded .deb with APT so required dependencies are installed automatically: sudo apt install ./Handy_ * .deb Do not use dpkg -i unless the dependencies are already installed. If you already used it, run sudo apt --fix-broken install . Install the application Launch Handy and grant necessary system permissions (microphone, accessibility) Configure your preferred keyboard shortcuts in Settings Start transcribing! Development Setup For detailed build instructions including platform-specific requirements, see BUILD.md . Sponsors We're grateful for the support of our sponsors who help make Handy possible: Integrations Control Handy from Raycast — start/stop recording, browse transcript history, manage dictionary, switch models and languages. Source · by @mattiacolombomc Debug Mode Handy includes an advanced debug mode for development and troubleshooting. Access it by pressing: macOS : Cmd+Shift+D Windows/Linux : Ctrl+Shift+D CLI Parameters Handy supports command-line flags for controlling a running instance and customizing startup behavior. These work on all platforms (macOS, Windows, Linux). Largely this is a beta feature. Remote control flags (sent to an already-running instance via the single-instance plugin; if Handy isn't running, the toggle flags start it and begin recording): handy --toggle-transcription # Toggle recording on/off handy --toggle-post-process # Toggle recording with post-processing on/off handy --cancel # Cancel the current operation Startup flags: handy --start-hidden # Start without showing the main window handy --no-tray # Start without the system tray icon handy --debug # Enable debug mode with verbose logging handy --help # Show all available flags Flags can be combined for autostart scenarios: handy --start-hidden --no-tray This runs Handy with no window and no tray icon; control it with your shortcut or --toggle-transcription , and launch Handy again to open its window. Without a tray icon, closing the window quits Handy on Windows and Linux (on macOS it stays in the Dock). macOS tip: When Handy is installed as an app bundle, invoke the binary directly: /Applications/Handy.app/Contents/MacOS/Handy --toggle-transcription Transcription hook Advanced users on macOS and Linux can rewrite text right before Handy pastes it. Put an executable at hooks/transcription in Handy's app data folder ( ~/Library/Application Support/com.pais.handy/ on macOS, ~/.local/share/com.pais.handy/ on Linux). Handy writes the text to its stdin, after any LLM post-processing, and pastes its stdout. One trailing newline is removed, and empty output pastes nothing. If the hook fails or runs longer than 30 seconds, the original text is pasted. The hook doesn't get your shell's PATH : on macOS, Handy started from the Dock or Finder only sees /usr/bin:/bin:/usr/sbin:/sbin . Use absolute paths for anything else, such as /opt/homebrew/bin/opencc . Example that prefixes # when Terminal is the frontmost app (macOS): mkdir -p ~ /Library/Application \\ Support/com.pais.handy/hooks cd ~ /Library/Application \\ Support/com.pais.handy/hooks\ncat > transcription << ' EOF ' #!/bin/bash app=$(osascript -e 'tell application \"System Events\" to get name of first application process whose frontmost is true') if [ \"$app\" = \"Terminal\" ]; then echo \"# $(cat)\"; else cat; fi EOF chmod +x transcription Known Issues & Current Limitations This project is actively being developed and has some known issues . We believe in transparency about the current state: Bluetooth Headset Microphones (macOS) Using a Bluetooth headset microphone on macOS may temporarily reduce playback quality or volume while recording because Bluetooth switches to bidirectional audio. Keep your headphones as the output device and select your Mac's built-in or an external microphone in Handy to avoid this. fn and Globe Key Shortcuts (macOS) Shortcuts that include the fn (Globe) key only work on Apple keyboards — your Mac's built-in keyboard or an Apple external keyboard. They will never trigger on a third-party keyboard, even while it is connected to the same Mac. This is a hardware limitation rather than a Handy bug. fn is not part of the standard USB HID keyboard specification: Apple reports it through a vendor-specific usage that macOS honors only from Apple devices, while third-party keyboards handle their Fn key entirely in firmware and send nothing to the computer. There is no event for Handy to listen for. If you switch between a MacBook keyboard and an external one, pick a shortcut built from standard modifiers ( ctrl , option , shift , command ) or a regular key instead. Administrator Apps (Windows) Windows doesn't let Handy paste into apps that are running as administrator, so Handy shows an error and the transcript is saved in History. With the Handy Keys keyboard implementation, the shortcut also won't work while an administrator app is focused. This is expected. To use Handy with these apps, run Handy as administrator too. Linux Notes Installing the RPM (Fedora, openSUSE): The .rpm is signed with Handy's release key (fingerprint 2B9F 17EB C8F4 4A76 EE2A 65D0 2398 061D ABE4 AC2D ). RPM 6, the default from Fedora 45, refuses packages whose signature it can't verify, so import the key once before installing: sudo rpm --import https://raw.githubusercontent.com/cjpais/Handy/main/handy-rpm.asc\nsudo rpm -i Handy- * .rpm Paste Method: On Linux, new installs paste with Shift+Insert ( Clipboard (Shift+Insert) in Advanced → Paste Method ). It puts the transcript on both the clipboard and the primary selection, so the same key pastes in GUI apps (which read the clipboard) and in terminals such as kitty, Ghostty, Alacritty and GNOME Terminal (which read the primary selection), then restores both. Direct typing is still available, but it depends on your keyboard layout: it can drop capitals and accented characters or type the wrong characters on non-US layouts. Text Input Tools: Handy needs a tool to send the paste key (or to type, with Direct).",
+      "stars_today": 162,
+      "language": "Rust"
+    },
+    {
+      "title": "konvajs/konva",
+      "slug": "konvajs-konva",
+      "url": "https://github.com/konvajs/konva",
+      "abstract": "Konva Build interactive graphics, editors, and diagrams for the web. Konva is an open-source 2D canvas framework for interactive graphics. Its scene graph gives each shape its own events, drag behavior, transforms, animation, cache, and export controls. Use Konva for design editors, whiteboards, diagrams, annotations, maps, and other visual tools. Konva is MIT licensed and does not require a license key. This repository began as a GitHub fork of ericdrowell/KineticJS . Visit: The Home Page and follow on Twitter Discover: Tutorials , API Documentation Try it: Canvas Editor , Free Drawing , Image Crop , Window Frame Designer , and more demos Used by: Polotno (design editor SDK) and many others — see the full showcase on the home page Help: StackOverflow , Discord Chat Support the project: Star Konva on GitHub Framework integrations Framework Package Documentation React react-konva React guide Vue vue-konva Vue guide Svelte svelte-konva Svelte guide Angular ng2-konva Angular guide Quick Look import Konva from 'konva' ; const container = document . createElement ( 'div' ) ; document . body . appendChild ( container ) ; const stage = new Konva . Stage ( { container , width : 600 , height : 400 } ) ; const layer = new Konva . Layer ( ) ; const box = new Konva . Rect ( { x : 50 , y : 50 , width : 120 , height : 80 , fill : '#00a8e8' , draggable : true , } ) ; layer . add ( box ) ; stage . add ( layer ) ; Building a full design editor? Polotno is a commercial design editor SDK built on Konva by the Konva maintainers. It ships templates, text editing, and export, so you integrate an editor instead of building one: npm install polotno . Browsers support Konva works in modern mobile and desktop browsers that support ES2018. Debugging The Chrome inspector simply shows the canvas element. To see the Konva objects and their details, install the konva-dev extension at https://github.com/konvajs/konva-devtool . Loading and installing Konva Konva supports UMD loading. So you can use all possible variants to load the framework into your project: Load Konva via classical Install with npm: npm install konva // The modern way (e.g. an ES6-style import for webpack, parcel) import Konva from 'konva' ; Typescript usage Add DOM definitions into your tsconfig.json : {\n  \"compilerOptions\": {\n    \"lib\": [\n        \"es6\",\n        \"dom\"\n    ]\n  }\n} 3 Minimal bundle import Konva from 'konva/lib/Core' ; // Now you have a Konva object with Stage, Layer, FastLayer, Group, Shape and some additional utils function. // Also core currently already have support for drag&drop and animations. // BUT there are no shapes (rect, circle, etc), no filters. // but you can simply add anything you need: import { Rect } from 'konva/lib/shapes/Rect' ; // importing a shape will automatically inject it into Konva object var rect1 = new Rect ( ) ; // or: var shape = new Konva . Rect ( ) ; // for filters you can use this: import { Blur } from 'konva/lib/filters/Blur' ; 4 NodeJS env In order to run konva in nodejs environment you also need to install canvas , skia-canvas or @napi-rs/canvas package manually for rendering backend. npm install konva canvas # or skia-canvas, or @napi-rs/canvas Use the same scene graph API for server-side rendering and omit the stage's container attribute. DOM events require a browser, and canvas feature support depends on the selected backend. import Konva from 'konva' ; import 'konva/canvas-backend' ; // or 'konva/skia-backend', or 'konva/napi-backend' const stage = new Konva . Stage ( { width : 500 , height : 500 , } ) ; // Add shapes and export the stage with the usual Konva drawing API. A backend module also sets the global DOMMatrix and Path2D . To leave globals alone, or to use another canvas library, pass it to Konva.setCanvasBackend() . Konva.getCanvasBackend() returns the name of the active one, or null before one is set: import { Canvas , Image , Path2D } from '@napi-rs/canvas' ; Konva . setCanvasBackend ( { name : 'my-canvas' , createCanvas : ( ) => new Canvas ( 300 , 150 ) , createImage : ( ) => new Image ( ) , // optional, to load images createPath2D : ( path ) => new Path2D ( path ) , // optional, for Konva.Util.createPath2D() } ) ; Create stages and nodes again after the call: ones created before keep the canvases, gradients and patterns of the old library. 5 Web Worker Konva draws on OffscreenCanvas in a Web Worker without setup. Export with toBlob() , since toDataURL() is not available there, and pass images as ImageBitmap . DOM events do not reach a worker; forward them from the page. Backers Konva is maintained by the team behind Polotno , a commercial design editor SDK built on Konva, which sponsors ongoing development. myposter GmbH queue.gg Change log See CHANGELOG.md . Building the Konva Framework To make a full build run npm run build . The command will compile all typescript files, combine then into one bundle and run minifier. Testing Konva uses Mocha for testing. If you need run test only one time run npm run test . While developing it is easy to use npm start . Just run it and go to http://localhost:1234/unit-tests.html . The watcher will rebuild the bundle on any change. Konva is covered with hundreds of tests and well over a thousand assertions.\nFor each feature or bug fix, write a failing test first, implement the behavior, then verify that the test passes (test-driven development). Pull Requests I'd be happy to review any pull requests that may better the Konva project,\nin particular if you have a bug fix, enhancement, or a new shape (see src/shapes for examples). Before doing so, please first make sure that all of the tests pass ( npm run test ). Contributors Financial Contributors Become a financial contributor and help us sustain our community. [ Contribute ] Individuals Organizations Support this project with your organization. Your logo will show up here with a link to your website. [ Contribute ]",
+      "stars_today": 64,
+      "language": "TypeScript"
+    },
+    {
+      "title": "oraios/serena",
+      "slug": "oraios-serena",
+      "url": "https://github.com/oraios/serena",
+      "abstract": "The IDE for Your Coding Agent Serena provides essential semantic code retrieval, editing, refactoring and debugging tools that are akin to an IDE's capabilities,\noperating at the symbol level and exploiting relational structure. It integrates with any client/LLM via the model context protocol ( MCP ). Serena's agent-first tool design involves robust high-level abstractions, distinguishing it from\napproaches that rely on low-level concepts like line numbers or primitive search patterns. Practically, this means that your agent operates faster, more efficiently and more reliably , especially in larger and\nmore complex codebases. Tip Serena v2 with the new REPL-based agent interface has been released. Learn more about the new interface and how to configure it . Video What Our \"End Users\" Say While it is humans who download and set up Serena, our end users are essentially AI agents.\nAs the ones actually applying Serena's tools, they are in the best position to evaluate Serena. We crafted an unbiased evaluation prompt that leads the agent to perform ~20 routine coding tasks,\nrepresentative of everyday development work,\nin order to estimate the value added by Serena's tools when used alongside its own built-ins. Here's a one-sentence summary of what the agents had to say: Opus 4.6 (high) in Claude Code on a large Python codebase: \"Serena's IDE-backed semantic tools are the single most impactful addition to my toolkit – cross-file renames, moves, and reference lookups that\nwould cost me 8–12 careful, error-prone steps collapse into one atomic call, and I would absolutely ask any developer I work with to set them up.\" GPT 5.4 (high) in Codex CLI on a Java codebase: \"As a coding AI agent, I would ask my owner to add Serena because it gives me the missing IDE-level understanding of symbols, references, and\nrefactorings, turning fragile text surgery into calmer, faster, more confident code changes where semantics matter.\" GPT 5.4 (medium) in Copilot CLI on a large, multi-language monorepo: \"As a coding agent, I’d absolutely ask my owner to add Serena because it makes me noticeably sharper and calmer on\nreal code – especially symbol-aware navigation, cross-file refactors, and monorepo dependency jumps – while I still lean\non built-ins for tiny text edits and non-code work.\" Different agents in different settings independently converge on the same verdict. Give your agent the tools it has been asking for and add Serena MCP to your client! See our documentation for the full methodology and much more detailed evaluation results, or run your own evaluation on a project of your choice. How Serena Works Serena provides the necessary tools for coding workflows,\nbut an LLM is required to do the actual work, orchestrating tool use. Serena can extend the functionality of your existing AI client via the model context protocol (MCP) .\nMost modern AI chat clients directly support MCP, including terminal-based clients like Claude Code, Codex, OpenCode, or Gemini-CLI, IDEs and IDE assistant plugins for VSCode, Cursor and JetBrains IDEs (Copilot, Junie, JetBrains AI Assistant, etc.), desktop and web clients like Claude Desktop, Codex App, or OpenWebUI. 📺 See also: Introduction to Serena in 5 Minutes (YouTube) To connect the Serena MCP server to your client, you either provide the client with a launch command that allows it to start the MCP server, or start the Serena MCP server yourself in HTTP mode and provide the client with the URL. See the Quick Start section below for information on how to get started. Programming Language Support & Semantic Analysis Capabilities Serena provides a set of versatile code querying and editing functionalities\nbased on symbolic understanding of the code.\nEquipped with these capabilities, your agent discovers and edits code just like a seasoned developer\nmaking use of an IDE's capabilities would.\nSerena can efficiently find the right context and do the right thing even in very large and\ncomplex projects! There are two alternative technologies powering these capabilities: Language servers implementing the language server protocol (LSP) — the free/open-source alternative\nwhich is used by default. The Serena JetBrains Plugin , which leverages the powerful code analysis and editing\ncapabilities of your JetBrains IDE (paid plugin; free trial available). You can choose either of these backends depending on your preferences and requirements. Language Servers Serena incorporates a powerful abstraction layer for the integration of language servers that implement the language server protocol (LSP).\nThe underlying language servers are typically open-source projects or at least freely available for use. When using Serena's language server backend, we provide support for over 40 programming languages , including\nAda / SPARK, AL, Angular, Ansible, Astro, Bash, BSL, C#, C/C++, Clojure, Crystal, CUE, Dart, Deno, Elixir, Elm, Erlang, Fortran, F#, GDScript, Gleam, GLSL, Go, GraphQL, Groovy, Haskell, Haxe, HLSL, HTML, Java, JavaScript, JSON, Julia, Kotlin, LaTeX, Lean 4, Lua, Luau, Markdown, MATLAB, mSL, Nextflow, Nix, OCaml, Pascal, Perl, PHP, PowerShell, Python, QML, R, Rego, Ruby, Rust, Scala, SCSS / Sass / CSS, Solidity, Svelte, Swift, SystemVerilog, Terraform, TOML, TypeScript, VB.NET, Vue, WGSL, Wolfram Language, YAML, and Zig. The Serena JetBrains Plugin The paid Serena JetBrains Plugin (free trial available)\nleverages the powerful code analysis capabilities of your JetBrains IDE.\nThe plugin naturally supports all programming languages and frameworks that are supported by JetBrains IDEs,\nincluding IntelliJ IDEA, PyCharm, Android Studio, WebStorm, PhpStorm, RubyMine, GoLand, and potentially others (Rider and CLion are unsupported though). See our documentation page for further details and instructions on how to apply the plugin. Features Serena provides a wide range of tools for efficient code retrieval, editing and refactoring, as well as\na memory system for long-lived agent workflows. Given its large scope, Serena adapts to your needs by offering a multi-layered configuration system. Details Retrieval Serena's retrieval tools allow agents to explore codebases at the symbol level, understanding structure and relationships\nwithout reading entire files. Capability Language Servers JetBrains Plugin find symbol yes yes symbol overview (file outline) yes yes find referencing symbols yes yes search in project dependencies -- yes type hierarchy -- yes find declaration yes* yes find implementations yes** yes query external projects yes yes diagnostics/inspections yes yes *: Will generally not work for declarations in external dependencies. **: Only available for some languages, limited by the language server functionality. Refactoring Without precise refactoring tools, agents are forced to resort to unreliable and expensive search and replace operations. Capability Language Servers JetBrains Plugin rename yes (only symbols) yes (symbols, files, directories) move (symbol, file, directory) -- yes inline -- yes propagate deletions (remove unused code) -- yes Symbolic Editing Serena's symbolic editing tools are less error-prone and much more token-efficient than typical alternatives. Capability Language Servers JetBrains Plugin replace symbol body yes yes insert after symbol yes yes insert before symbol yes yes safe delete yes yes Interactive Debugging Exclusive to the JetBrains plugin, Serena supports a highly general debugging tool,\nwhich allows an agent to set breakpoints, inspect variables, evaluate expressions and control execution flow\nvia a persistent REPL-style interface. Basic Features Beyond its semantic capabilities, Serena includes a set of basic utilities for completeness.\nWhen Serena is used inside an agentic harness such as Claude Code or Codex, these tools are typically disabled by default,\nsince the surrounding harness already provides overlapping file, search, and shell capabilities.",
+      "stars_today": 40,
+      "language": "Python"
+    }
+  ],
+  "papers": {
+    "hf": [
+      {
+        "title": "OpenPhysics-Bench: Measuring Autonomous AI Research at the Frontier of Physics",
+        "slug": "openphysics-bench-measuring-autonomous-ai-research-at-the",
+        "url": "https://huggingface.co/papers/2612.18501",
+        "abstract": "Can autonomous AI agents make verifiable advances on open problems in physics? Answering this question requires measuring scientific progress when the optimal solution is unknown. We introduce OpenPhysics-Bench, a benchmark of 50 research tasks across seven subdomains of physics, including 41 open research problems. Each task establishes a research reference from the literature or verified results and uses a programmatic verifier to measure further progress. The benchmark is validated through domain-expert review, adversarial verifier testing, and trajectory audits. Using OpenPhysics-Bench, we evaluate 20 model-harness configurations across 1,200 autonomous research runs, with a six-hour budget per task. AI agents advance beyond established research references on 30 of the 41 open problems. Agents are more successful at advancing existing results through rigorous proofs and certified computations than through new constructions or optimization. Beyond benchmark performance, these experiments yield 35 new scientific results identified through independent verification and literature comparison. Among them, agents establish optimal distances for seven quantum error-correcting code-table entries, rigorously prove the existence of periodic three-body orbits, and construct a configuration of five equal positive charges with more equilibrium points than conjectured by Maxwell.",
+        "upvotes": 82,
+        "arxiv_id": "2612.18501",
+        "authors": []
+      },
+      {
+        "title": "AuxGeoWAM: Auxiliary Geometry Denoising for World Action Models",
+        "slug": "auxgeowam-auxiliary-geometry-denoising-for-world-action",
+        "url": "https://huggingface.co/papers/2612.21728",
+        "abstract": "AuxGeoWAM uses an auxiliary geometry diffusion transformer to supervise a robotic policy backbone with ground-truth XYZ point maps, improving manipulation success without requiring geometric inputs at inference.",
+        "upvotes": 41,
+        "arxiv_id": "2612.21728",
+        "authors": []
+      },
+      {
+        "title": "OpenOCRv2 Technical Report: Towards the 2.0 Era of Open-Source General OCR Systems",
+        "slug": "openocrv2-technical-report-towards-the-2-0-era-of-open",
+        "url": "https://huggingface.co/papers/2612.19433",
+        "abstract": "OpenOCRv2 combines scalable automated data construction with compact task-specific detection and recognition models to achieve accurate, efficient general OCR across diverse tasks and languages.",
+        "upvotes": 33,
+        "arxiv_id": "2612.19433",
+        "authors": []
+      },
+      {
+        "title": "NexTron: Next-Generation Training Engine for Frontier Models",
+        "slug": "nextron-next-generation-training-engine-for-frontier-models",
+        "url": "https://huggingface.co/papers/2612.20313",
+        "abstract": "The cost of advancing frontier intelligence depends as much on software as on hardware. We present NexTron, Physion Labs' GPU-agnostic training engine, which introduces a new paradigm for model training by breaking the traditional dependence of model scale and training efficiency on GPU memory capacity through a RAM-centric architecture: persistent model states reside in host RAM, while GPU high-bandwidth memory (HBM) holds only the working set of computation. This separation enables larger batches, less recomputation, and longer contexts, while the runtime overlaps data movement and state updates with GPU execution. Across 14 open dense and Mixture-of-Experts (MoE) models spanning 4B to 2.8T parameters on 8 to 224 NVIDIA H100 GPUs, NexTron achieves up to 54.9% Model FLOPs Utilization (MFU) in BF16, scales MoE pre-training to 224 GPUs at 97.5% of linear throughput, and enables full-parameter training of the 2.8T-parameter Kimi-K3.1-Pro at a million-token context length. On the same models, NexTron achieves 1.13--6.6times the per-GPU throughput of NVIDIA's fastest published Megatron Bridge runs, including one using FP8 matrix multiplications, and 3.35--21.4times that of Megatron Core and DeepSpeed ZeRO-3. On eight AMD Instinct MI325X GPUs, the same engine achieves 45.6% MFU, up to 4.44times the throughput of ROCm + Megatron, and 1.22--1.67times its own throughput on eight NVIDIA H200 GPUs. In online reinforcement learning, NexTron achieves 1.3--3.3times the GRPO iteration throughput of veRL and Miles on Qwen3.8-27B using the same 16 GPUs, with GRPO and vLLM rollouts demonstrated across eight models on up to 96 GPUs. Within the same hardware budget, NexTron enables the training of far larger models while extracting substantially more computational performance from existing GPUs.",
+        "upvotes": 31,
+        "arxiv_id": "2612.20313",
+        "authors": []
+      },
+      {
+        "title": "SENS: Self-Evolving LLM via OPD for Needs-Driven Synthesis",
+        "slug": "sens-self-evolving-llm-via-opd-for-needs-driven-synthesis",
+        "url": "https://huggingface.co/papers/2612.20551",
+        "abstract": "Sustained LLM self-evolution depends on continually generating training data suited to the model's current state rather than relying on static corpora or manually escalating surface complexity. We introduce SENS (Self-Evolution via Needs-Driven Synthesis), which uses a model's post-RL copy to expose capability gaps via token-level KL divergence, synthesizes targeted problems within a fixed pipeline, and iterates self-evolution via on-policy distillation (OPD) and reinforcement learning (RL). Starting from a base model forked into student and teacher copies, SENS performs one cold-start RL update on 1,024 external math problems and then operates entirely without external problem banks under a fixed finite-integer interpreter. Each round trains a synthesizer to amplify teacher-student conditional divergence, transfers preferences via OPD, re-selects RL problems by combining divergence with verifiable accuracy advantage, and runs GRPO from a student copy to form the next teacher. Over nine self-generated rounds on Qwen3-4B, SENS raises the six-benchmark math average by 24.28 percentage points above the cold-start teacher to 68.05% (AIME2024: 28.96% to 60.42%), transferring across mathematical structures to geometry and continuous math (45.33% of AIME net gain) and zero-shot to coding. Mechanistic analysis explains why this loop works: same-architecture teachers allow small-budget synthetic OPD to reliably absorb policy preferences, outcome-advantage re-selection isolates residual gaps even when average token distributions are close, and each RL round introduces new update directions rather than repeating prior extrapolation.",
+        "upvotes": 25,
+        "arxiv_id": "2612.20551",
+        "authors": []
+      },
+      {
+        "title": "Cheap to Adapt, Easy to Attack: Shared Adversarial Vulnerabilities Across Typed Decision Models",
+        "slug": "cheap-to-adapt-easy-to-attack-shared-adversarial",
+        "url": "https://huggingface.co/papers/2612.16507",
+        "abstract": "Typed decision models are cheap to build: developers quickly adapt a few public backbone checkpoints and deploy them for sensitive decisions such as financial risk assessment. We show that this also makes them easy to attack. The sibling attack crafts adversarial image perturbations on a public sibling adapted from the same checkpoint as a private target. Across six held-out targets, sibling-crafted perturbations flip 55.9\\% of initially correct decisions, compared with 15.4\\% for the shared ancestor and 62.5\\% for white-box attacks on the same targets. Layer-depth and gradient analyses reveal that this sibling advantage crystallizes at the final decision readout and siblings retain shared spatial sensitivities and aligned perturbation directions. We then propose alignment-based fusion rules on a bank of public models to improve transfer across scales. Across six held-out targets and three seeds, fusion raises the mean ASR over a single D3-9B source from 12.9\\% to 27.3\\% on Hateful Memes, 20.1\\% to 48.7\\% on FinMME, 13.6\\% to 39.6\\% on KIE, and 21.0\\% to 52.1\\% on DecisionRobust. We also evaluate the model-bank attack on two commercial APIs, including Jev. Adversarial training mitigates model-bank attacks within the training domain, whereas its effects on other domains are smaller and less consistent, underscoring the need for lineage-aware defenses for private decision models. Keywords: AI Safety, Jev, System One Models, Adversarial Attacks, Red Teaming",
+        "upvotes": 22,
+        "arxiv_id": "2612.16507",
+        "authors": []
+      },
+      {
+        "title": "Track Action Model: Repurposing a 3D Point Tracker as a Generalizable Manipulation Policy",
+        "slug": "track-action-model-repurposing-a-3d-point-tracker-as-a",
+        "url": "https://huggingface.co/papers/2612.22942",
+        "abstract": "A pretrained video-diffusion 3D point tracker is repurposed as a manipulation policy that forecasts dense 3D scene motion and predicts robot actions, enabling zero-shot real-world transfer and adaptation from few demonstrations.",
+        "upvotes": 21,
+        "arxiv_id": "2612.22942",
+        "authors": []
+      },
+      {
+        "title": "BiSeek: Repurposing Generative Video--Language Models for Fine-Grained Perception",
+        "slug": "biseek-repurposing-generative-video-language-models-for-fine",
+        "url": "https://huggingface.co/papers/2612.20721",
+        "abstract": "Fine-grained video perception requires language understanding to be associated with specific times and regions. Generative video--language models provide semantic context through autoregressive response states, while their native video positions retain temporal and spatial indices. Under a video-first input order, however, causal attention prevents these visual positions from incorporating the subsequent instruction. We introduce BiSeek, which brings language conditioning into native video states through the joint design of bidirectional contextualization and structure-preserving readouts. The encoder allows video and query positions to integrate the complete input before prediction. The readouts use unit boundaries for temporal extent, time-addressed spatial patches for box geometry, and query--boundary conditions for mask-set prediction with independently encoded image features. All output times reuse one backbone encoding of the video--query pair, without an intermediate generated response. BiSeek achieves strong results on Charades-TimeLens and leads the listed comparisons on ReVOS and GroundMoRe.",
+        "upvotes": 11,
+        "arxiv_id": "2612.20721",
+        "authors": []
+      },
+      {
+        "title": "MTVEdit-Bench: Benchmarking Editability and Audio-Visual Quality in Multi-Turn Video Editing",
+        "slug": "mtvedit-bench-benchmarking-editability-and-audio-visual",
+        "url": "https://huggingface.co/papers/2612.20174",
+        "abstract": "In multi-turn video editing, each edited clip becomes the input to the next edit. Even when individual edits succeed, brightness loss, visual artifacts, and audio distortion can accumulate until the clip is unsuitable for delivery. We use separate controls to probe how repeated variational autoencoder (VAE) reconstruction, unintended changes introduced by diffusion transformers, and lossy media transcoding contribute to this degradation. Even with direct latent handover, video and audio still drift when the model is instructed to leave the clip unchanged. Single-turn evaluations fail to capture this cumulative drift. We therefore introduce MTVEdit-Bench, which tracks editing success and audio-visual quality across 350 five- and ten-turn chains comprising 2,375 annotated edits, with still-image references on selected turns. To mitigate model-induced drift, we further propose MTVEdit, which trains video editing models on their own multi-turn rollouts. On-Policy Masked Distillation guides changes within the estimated edit region, while frequency-split supervision and an audio loss encourage preservation of the surrounding scene and soundtrack. We evaluate MTVEdit against MiniMax-H3 and H3-Pika on 20 five-second local visual editing chains from MTVEdit-Bench and all 200 chains from its companion set, MTVEdit-Bench-H3. Across both test sets and chain lengths, MTVEdit achieves the highest mean final scores for technical video quality, frame quality, and audio production quality. Compared with H3-Pika, it better preserves all three from the first edit to the last, with a trade-off in average editing success. The quality advantage persists even on chains where both models pass every turn.",
+        "upvotes": 11,
+        "arxiv_id": "2612.20174",
+        "authors": []
+      },
+      {
+        "title": "LoopServe: Efficient Serving of Looped Language Models at Loop-Step Granularity",
+        "slug": "loopserve-efficient-serving-of-looped-language-models-at",
+        "url": "https://huggingface.co/papers/2612.20507",
+        "abstract": "Looped language models (LoopLMs) iterate a weight-shared Transformer block across multiple loop steps per token, and adaptive-depth decoding varies that depth per request or per token. Existing LLM serving systems schedule only at inter-token boundaries and treat each token as a black box. Preserving exact per-step semantics across diverse LoopLMs, depth modes, and step-indexed 2D KV policies forces prior systems into model-specific patches, while naive exact step batching still loses 36-76% of GPU time to coupled control, execution, and memory bubbles. We present LoopServe, a serving system that inserts a dedicated intra-token Step Layer below an unchanged Token Layer. Models bind their policies through a declarative loop specification, separating model diversity from one single-writer, host-owned Step State. Over this unified state, LoopServe coordinates a dedicated host Control Core, bucketed wave dispatch, and zero-copy 2D KV translation. Across four LoopLMs, LoopServe raises active-kernel GPU time to 77-90% and achieves 1.69x geomean capacity over unmodified fixed-depth vLLM under per-request depth, plus 1.38-1.80x under iso-accuracy early exit on dense models. Under identical adaptive criteria, it supports 2.0x geomean higher request rates than loop-sglang and 2.7x over patched vLLM at matched latency. The same system binds exact adaptive self-speculation in 15 LoopSpec lines, achieving 1.55x geomean capacity over fixed-depth vLLM and up to 23.8% higher saturation throughput than static self-speculation.",
+        "upvotes": 10,
+        "arxiv_id": "2612.20507",
+        "authors": []
+      }
+    ],
+    "others": [
+      {
+        "title": "Polished artifacts, fragile engagement? Tackling the challenge of reduced epistemic effort in human–AI knowledge construction",
+        "slug": "polished-artifacts-fragile-engagement-tackling-the-challenge",
+        "url": "https://www.semanticscholar.org/paper/b6d1547c87c658420632f7fbfedb8c1a59376160",
+        "abstract": "Polished artifacts, fragile engagement? Tackling the challenge of reduced epistemic effort in human–AI knowledge construction. International Journal of Computer-Supported Collaborative Learning",
+        "source": "semantic_scholar",
+        "source_name": "Semantic Scholar",
+        "citation_count": 1,
+        "published_date": "2026-12-14",
+        "authors": [
+          "U. Cress",
+          "J. Kimmerle"
+        ]
+      },
+      {
+        "title": "Explainable Federated Model for Carbon Emission Monitoring and Policy Support",
+        "slug": "explainable-federated-model-for-carbon-emission-monitoring",
+        "url": "https://arxiv.org/abs/2612.22748",
+        "abstract": "Carbon emission is a common by-product of today intensive developments in multiple sectors that utilize natural resources. Undoubtedly, the unchecked emissions from direct and indirect sources significantly contribute to global warming and climate change. Therefore, regular monitoring and assessment of carbon output are crucial for achieving sustainable goals as well as informed policymaking. At the same time, due to the availability of advanced technology, it has become easier to obtain information about emissions and factors that affect them. However, most of these models take centralized data, therefore either raising privacy concerns or failing to provide actionable insights. This paper aims to propose a federated learning framework that enables decentralized training on emission data while ensuring data privacy. We consider an effective neural net model to build local client models, whose knowledge is aggregated for the global model under a federated framework for comparative analysis. Additionally, we incorporate SHapley Additive exPlanations (SHAP) for local and global level interpretability. This enables to generation of a text summary using the Chatbot API for human-understandable policy recommendations. The outcome of this paper is a policy recommendation system that utilizes federated learning and XAI to identify high-impact emission features and suggest targeted strategies to mitigate them. The proposed framework aims to guide policy-makers and environmentalists with data-driven insights for climate actions based on carbon emissions on both local and global scales. It is important to note that the combination of federated learning, explainability, and automated policy recommendation generation makes the framework practical.",
+        "source": "chatpaper",
+        "source_name": "ChatPaper/AI",
+        "citation_count": 0,
+        "published_date": "2026-12-15",
+        "authors": [
+          "Aleakhya Pandetia",
+          "Pranav M. Pawar",
+          "Mithun Mukherjeea",
+          "Raja Muthalagu"
+        ]
+      },
+      {
+        "title": "SOLID: Slot-Oriented Learning with Instance Denoising for Vehicle Routing Problems",
+        "slug": "solid-slot-oriented-learning-with-instance-denoising-for",
+        "url": "https://arxiv.org/abs/2612.22716",
+        "abstract": "Vehicle Routing Problems (VRPs) arise across many real-world constraint combinations. Recent neural combinatorial optimization approaches perform well on individual variants but often fail to generalize across unseen constraint combinations. We hypothesize that existing neural decoders entangle local feasibility signals (current vehicle state) with global structural signals (spatial organization of the instance), tying learned decisions to the training constraint set. We introduce SOLID (Slot-Oriented Learning with Instance Denoising), which separates these signals through a dual-pointer decoder with capped score-level gating. Node embeddings are compressed into routing-region representations via Slot Attention for global structure, paired with a node pointer for local feasibility. An auxiliary denoising objective regularizes the slots during training and is discarded at inference with no added cost. Across 16 VRP variants, including combinations unseen during training, SOLID consistently outperforms strong baselines, especially out-of-distribution. These results suggest that explicitly separating signals improves the generalization of neural routing models.",
+        "source": "chatpaper",
+        "source_name": "ChatPaper/AI",
+        "citation_count": 0,
+        "published_date": "2026-12-15",
+        "authors": [
+          "Loc Nguyen",
+          "Nguyen Khanh Long",
+          "Nguyen Tran Minh Nhat",
+          "Pham Vu Tuan Dat",
+          "Long Doan",
+          "Vu Gia Nam",
+          "Huynh Thi Thanh Binh"
+        ]
+      },
+      {
+        "title": "Evaluating Recursive Self-Improvement for Agent Token Efficiency",
+        "slug": "evaluating-recursive-self-improvement-for-agent-token",
+        "url": "https://arxiv.org/abs/2612.22689",
+        "abstract": "Improving agent token efficiency requires more than shortening responses, as total cost depends on how the agent executes its workflow. Can recursive self-improvement (RSI) reduce this whole-task cost while keeping quality close to baseline? We adapt five representative methods to revise agent harnesses with the model fixed and select low-cost revisions under a quality constraint. Across five representative benchmarks with independent repetitions, three of the 15 method-benchmark pairs with candidates tested in both runs used fewer tokens at equal or higher mean test quality. AFlow cut token use by 79.7% on HotpotQA by sending fewer repeated demonstrations, while RRSI cut it by 22.7% on ALFWorld by shortening checker responses. Call counts changed little in both cases. On HotpotQA, initial AFlow revisions missed the quality threshold in both runs. Subsequent revisions met it and cut token use further. The benefit of inheritance over direct edits at equal cost remains open.",
+        "source": "chatpaper",
+        "source_name": "ChatPaper/AI",
+        "citation_count": 0,
+        "published_date": "2026-12-15",
+        "authors": [
+          "Junle Li",
+          "Weijian Deng",
+          "Hehe Fan"
+        ]
+      },
+      {
+        "title": "A file-level catalog of cells and test conditions for leakage-aware machine learning on public battery data",
+        "slug": "a-file-level-catalog-of-cells-and-test-conditions-for",
+        "url": "https://arxiv.org/abs/2612.22685",
+        "abstract": "Battery machine learning models learn from public data in which experiments often test several cells under one condition. Such cells form a condition group, and we call them twins. When twins fall on both sides of a split, the test includes conditions already seen in training. Whether this is leakage depends on the claim. Matching a split to the claim, and measuring how many test cells have a twin in training, needs file-level metadata that most public datasets lack. RedoX Battery Hub is a catalog of public battery datasets that provides it. Of 441 experiments, 434 have a specification of their test conditions. A metadata record describes the system, the cells, the tests and the supported tasks. A parser converts the raw files into one schema. An AI agent wrote these records, scripts checked them against the sources, and an author reviewed the unconfirmed cases. Split tools build splits matched to a claim and report the exposure of any split.",
+        "source": "chatpaper",
+        "source_name": "ChatPaper/AI",
+        "citation_count": 0,
+        "published_date": "2026-12-15",
+        "authors": [
+          "Emanuele Nicoletti",
+          "Fabrizio Pittorino",
+          "Wesley Qi Tong Poh",
+          "Simon Achatz",
+          "Manuel Roveri"
+        ]
+      },
+      {
+        "title": "Resource-Constrained Sampling for Long-Tailed Multi-Domain RLVR",
+        "slug": "resource-constrained-sampling-for-long-tailed-multi-domain",
+        "url": "https://arxiv.org/abs/2612.22677",
+        "abstract": "This paper studies training resource allocation in long-tailed multi-domain reinforcement learning with verifiable rewards (RLVR) for vision-language tasks. To guide allocation between data-rich head domains and data-scarce tail domains, we characterize each domain's response to prompt diversity and continued optimization through controlled single-domain experiments. Some domains achieve most of their gains with few distinct prompts and limited optimization, while others benefit from greater diversity and continued training. Sampling domains in proportion to their size or with equal probability overlooks these differences in learning potential. We introduce Reinforcement Learning with Resource-constrained Sampling (RLRS), a simple but effective approach that allocates training resources according to online estimates of domain learning potential. Within each selected domain, RLRS estimates prompt utility from mean absolute rollout advantages and samples higher-utility prompts more frequently. Because prompt reuse varies across domains, these estimates are based on different numbers of rollout observations. As utility estimates within a domain become more reliable on average, RLRS strengthens prompt prioritization. Experiments on visual question-answering tasks under long-tailed multi-domain training show consistent gains in overall accuracy over strong curriculum baselines.",
+        "source": "chatpaper",
+        "source_name": "ChatPaper/AI",
+        "citation_count": 0,
+        "published_date": "2026-12-15",
+        "authors": [
+          "An Li",
+          "Xuan-Zheng Lin",
+          "Min-Ling Zhang",
+          "Tong Wei"
+        ]
+      },
+      {
+        "title": "RSI-Audit: Measuring Frontier Agents on Auditing RL Environments for Recursive Self-Improvement",
+        "slug": "rsi-audit-measuring-frontier-agents-on-auditing-rl",
+        "url": "https://arxiv.org/abs/2612.22670",
+        "abstract": "Automated evaluation and reinforcement learning (RL) rewards are a primary driving force of recursive self-improvement (RSI), yet as large language models (LLMs) generate benchmarks and RL environments faster than humans can validate them, ensuring their correctness has become a critical bottleneck. Left unchecked, flawed environments distort evaluation signals and corrupt RL training rewards, misdirecting self-improvement. We introduce RSI-Audit to measure autonomous auditing of benchmarks and training environments, curating 40 long-horizon software engineering environments where grader rejections can be verified by code execution and an LLM agent is tasked with outputting the exact set of unfair tests: tests that pass under one reference solution yet falsely reject other valid solutions with zero reward. Every unfair-test label is backed by a concrete valid solution that satisfies the prompt, codebase, and domain conventions yet fails the test, without relying on LLM-judge prompts or cross-model voting. Across 26 frontier LLMs paired with their agent harnesses, Claude Fable 5.2 (max) reaches 57.5% Pass@1 but costs $111 per audit (1.27M output tokens), followed by Claude Opus 5.5 (max), Gemini 4 Neon (xhigh), and Gemini 4 Carbon (high) at 45.0%, 45.0%, and 43.3% Pass@1 (60.0%, 52.5%, and 52.5% Pass@3), seven models at 23.3%--30.0%, and fifteen models at 10.8%--22.5% (vs. 15.0% for an always-empty baseline). These results show that even today's frontier coding LLMs are not yet reliable environment auditors, motivating explicit methods and training to audit benchmarks and training environments as RSI scales across domains.",
+        "source": "chatpaper",
+        "source_name": "ChatPaper/AI",
+        "citation_count": 0,
+        "published_date": "2026-12-15",
+        "authors": [
+          "Zhengyan Shi",
+          "Yixuan Su",
+          "Anqing Zheng",
+          "Billy Porter",
+          "Jeonghye Kim",
+          "Yao Lu",
+          "Hyunwoo Kim",
+          "Qiang Zhang",
+          "Xingdi Yuan"
+        ]
+      },
+      {
+        "title": "Multi-Agent Differentiable Simulators",
+        "slug": "multi-agent-differentiable-simulators",
+        "url": "https://arxiv.org/abs/2612.22657",
+        "abstract": "Differentiable simulators let gradient methods fit dynamical systems to data, yet multi-agent systems have largely stayed outside this development. We define the multi-agent differentiable simulator (MADS) by six characteristics, namely differentiability through discrete decisions, multiple agent types, typed relations, agent-aggregate feedback, a ranked structural prior and confined learning. Known domain facts enter in four certainty tiers, from exact invariants to behavioural closures, and gradients update only what that prior leaves open. We enforce this contract before compilation in mads-jax, a reusable JAX library, and build the Differentiable Agent-Based Simulator (DABS), a macro-micro economic engine evaluated on France (38,219 agents across firms, households and banks) with zero accounting faults and zero gaps. Reverse-mode differentiation computes the eight-forecast Jacobian for 84 parameters in 27.94 milliseconds on one GH200 graphics processor (2.80 forward runs against 85 for finite differences). Across 12 rolling refits from 33 starts (48 origins, 2008Q1 to 2019Q4), training lowers per-origin loss by 0.0545 (90 per cent interval [-0.0804, -0.0287]) and improves output and consumption forecasts. On identical 96-core Xeon silicon, DABS calibrates 84 parameters 520 to 4,159 times faster per start than the seven-parameter benchmark of Wiese et al. (2,741 to 21,924 times on a 700-watt H200). All 33 trained models pass four held-out regularities, conformal calibration lifts 90 per cent out-of-sample coverage from 11.1 to 88.9 per cent, and gradients solve an eight-quarter downturn policy in 5.49 seconds. Lifting accounting confinement during policy design understates true policy loss by 30.4 per cent, under-cuts interest rates by 48.8 basis points and more than triples excess public debt.",
+        "source": "chatpaper",
+        "source_name": "ChatPaper/AI",
+        "citation_count": 0,
+        "published_date": "2026-12-15",
+        "authors": [
+          "Matias Urzua",
+          "Anisoara Calinescu",
+          "Michael Wooldridge"
+        ]
+      },
+      {
+        "title": "CMO-Bench: Measuring Marketing Judgment of AI Agents Across the Digital Campaign Lifecycle",
+        "slug": "cmo-bench-measuring-marketing-judgment-of-ai-agents-across",
+        "url": "https://arxiv.org/abs/2612.22656",
+        "abstract": "Frontier AI agents perform strongly on coding and reasoning benchmarks, yet these advances have not produced reliable decision-making in economically consequential workflows such as digital marketing. We argue that this disconnect reflects a core evaluation gap: existing benchmarks reward closed-form answers or surface file completion rather than professional judgment under coupled budget, channel and compliance constraints. This paper introduces CMO-Bench, a benchmark designed to evaluate AI agents on decision-time marketing judgment across the full digital campaign lifecycle. Developed with senior marketing practitioners and grounded in the IAB Digital Media Buying and Planning Certification, CMO-Bench organizes 160 tasks across six work domains and three campaign stages. Tasks place agents in sanitized offline workspaces with post-hoc outcomes sealed out, while evaluation decouples file-delivery gates from 3,352 evidence-anchored binary criteria that credit valid alternatives. Current results expose a sharp execution-judgment chasm: across 13 frontier systems, agents pass file-delivery gates on 99.4% of attempts, yet mean scores span only 0.1272 to 0.2257 against a 0.9913 expert reference mean. Beyond ranking frontier systems, CMO-Bench provides a diagnostic instrument for closing the gap between fluent deliverable generation and commercially sound decision-making.",
+        "source": "chatpaper",
+        "source_name": "ChatPaper/AI",
+        "citation_count": 0,
+        "published_date": "2026-12-15",
+        "authors": [
+          "Guanyun Zou",
+          "Fei Ye",
+          "Tianyi Zhang",
+          "Zeming Liu",
+          "Jianghao Lin",
+          "Quanming Yao",
+          "Yangqiu Song",
+          "Jiajun Li",
+          "Huan Zhao"
+        ]
+      },
+      {
+        "title": "Benchmarking hosted and local System One models on regulated and sensitive text",
+        "slug": "benchmarking-hosted-and-local-system-one-models-on-regulated",
+        "url": "https://arxiv.org/abs/2612.22646",
+        "abstract": "System One models (SOMs) answer a question about a piece of text with a typed answer, such as yes or no, a class label and/or a probability, in a single call. Jev, a hosted SOM by TypeSafe, was released on 15 September 2026. Subsequently, open SOMs followed within weeks, as viable options for text from regulated domains, where data often may not leave the premises. The question is whether an open SOM run locally can replace Jev on regulated and sensitive text with equivalent accuracy and performance. I compared eight SOMs on identical items with frozen questions: Jev and seven open SOMs of 0.3 billion (B) to 27B parameters, on 13 core datasets (27,740 scored items) covering tax statutes, contracts, insurance policies, privacy policies, FDA recalls, pharmacovigilance, biomedical literature, central-bank communication and prompt injection. Two open 27B SOMs matched Jev on the pooled area under the ROC curve (AUROC), with a difference of +0.001 (95% CI -0.012 to +0.013) for Decider and -0.005 (-0.016 to +0.006) for InnerJev. The third open 27B SOM and the two open 9B SOMs trailed by 0.019 to 0.028, and the two SOMs under 1B parameters reached a mean AUROC of 0.63 and 0.69. On 323 peer-reviewed biomedical papers published after the release of every open SOM's base model, Jev and every open SOM of 9B or more reached an AUROC of 0.99 or higher, and on a further 66 papers published after the release of all eight SOMs, they ranked every yes/no pair correctly. Decision thresholds are unique from one dataset to another for any SOM. Jev was the least consistent across runs, with its yes/no labels switching on 314 of 29,738 identical repeat requests (1.06%), while every local SOM kept its labels. Open SOMs of 9B or more repeated 46 to 98% of the errors of Jev. Open SOMs of 9B to 27B parameters run locally are a feasible option for regulated and sensitive text, given the necessary GPU capacity.",
+        "source": "chatpaper",
+        "source_name": "ChatPaper/AI",
+        "citation_count": 0,
+        "published_date": "2026-12-15",
+        "authors": [
+          "Shaman Narayanasamy"
+        ]
+      },
+      {
+        "title": "AS1Bench: Evaluating System-One Decisions Across the Agent Lifecycle",
+        "slug": "as1bench-evaluating-system-one-decisions-across-the-agent",
+        "url": "https://arxiv.org/abs/2612.22634",
+        "abstract": "Agentic systems make numerous local decisions throughout execution, such as skill selection, memory relevance, rubric grading, response verification, and safety checks. The rise of System-One decision models opens new opportunities for agents in both efficiency and effectiveness, but an agent-native benchmark spanning this entire lifecycle is missing. We present AS1Bench, a benchmark organized around the agent lifecycle with a common interface. The benchmark contains 15,696 text items across 8 domains and 80 tasks, with each item typed as categorical selection, binary judgment, or ordinal scoring. The tasks are adapted from established benchmarks, generated from programmatic rules, or extracted from agent trajectories and open-environment rollouts. For dataset quality control, we use two frontier language models to verify items through unanimous agreement, enforcing three-way agreement with reference labels where available. We evaluate 18 open-weight and proprietary decision models, with aggregate accuracy ranging from 44.3% to 76.2% with substantial headroom across both open and proprietary systems. Seventeen of the 18 decision models score lower on agent-native items than on adapted items, with the gap concentrated in long-trajectory completion verification. Multi-step failure localization and execution reflection triggering also remain key bottlenecks. At four matched parameter scales from 2B to 27B, the strongest dedicated decision model exceeds the corresponding direct-output Qwen3.5 judge by 6.0-8.3 percentage points. We release the benchmark, predictions, and scoring code to support evaluation of System-One models for agents.",
+        "source": "chatpaper",
+        "source_name": "ChatPaper/AI",
+        "citation_count": 0,
+        "published_date": "2026-12-15",
+        "authors": [
+          "Zifei Shan",
+          "Yao Zhou",
+          "Haolin Yan",
+          "Dahai Peng",
+          "Lifan Zhao",
+          "Jizhan Fang",
+          "Qian Chen"
+        ]
+      },
+      {
+        "title": "RuleReveal: Deployment-Aware Diagnostic Benchmarks for Decision Agents",
+        "slug": "rulereveal-deployment-aware-diagnostic-benchmarks-for",
+        "url": "https://arxiv.org/abs/2612.22586",
+        "abstract": "Identical losses on individual tests can conceal differences in how agents make decisions. Two schedulers can meet every deadline by doing jobs in different orders, yet only one may still do so when deadlines tighten. We study how to select a small, fixed benchmark that reveals such differences. RuleReveal weights pairs of reference agents by how often their actions differ on the intended workload. A suite is $\\epsilon$-diagnostic precisely when it distinguishes every pair whose disagreement rate exceeds $\\epsilon$. Greedy selection covers at least $1-1/e$ of the pair weight an optimal suite of the same size could distinguish. In subset selection and scheduling, eight of 500 test menus separated pairs accounting for over 99.9% of the sampled disagreement weight among 122 reference agents per domain. For held-out linear and threshold variants, choices on those menus predicted average loss relative to the best feasible action with baseline mean absolute error below 0.003 in both domains. For these agents, weighting modestly reduced prediction error under shift relative to unweighted coverage, with no clear gain at baseline. Including outside-family agents favored unweighted coverage under the primary tie rule. For familiar agents at baseline, per-menu regrets predicted about as well as actions on the same tests. Observing choices reveals which tests distinguish agents even when their losses agree.",
+        "source": "chatpaper",
+        "source_name": "ChatPaper/AI",
+        "citation_count": 0,
+        "published_date": "2026-12-15",
+        "authors": [
+          "Wichinpong Park Sinchaisri",
+          "Nicholas Chen",
+          "Jiaming Guan"
+        ]
+      },
+      {
+        "title": "Reconstructing Corporate Climate Disclosure Scores from Public Rules and Coarse Labels",
+        "slug": "reconstructing-corporate-climate-disclosure-scores-from",
+        "url": "https://arxiv.org/abs/2612.22546",
+        "abstract": "Carbon Disclosure Project (CDP) operates the world's largest corporate environmental disclosure system, and its climate scores, which assess self-reported disclosures and climate management practices, inform investment and procurement decisions. Each score involves hundreds of interdependent criteria across four ordered levels. Automating this process presents two challenges: 1) fine-grained public scoring rules are paired with coarse company-level supervision, with no intermediate scoring outcomes available, and 2) scoring requires heterogeneous operations, ranging from deterministic rule execution to semantic judgments under partial evidence. We present PRISM-CDP, which combines explicit execution of public scoring rules with evidence-grounded interval modeling and company-level calibration to reconstruct official scores under coarse supervision. It compiles scoring rules into an executable graph, represents deterministic outcomes as singleton intervals, and uses quotation-validated LLM judgments to narrow unresolved score intervals. These intervals propagate through the scoring hierarchy into a company-level process state, from which a probabilistic calibrator learns the mapping to official scores, including the effects of published thresholds and essential criteria not yet encoded in the graph. On a corpus of 4,312 companies, PRISM-CDP achieves higher ordinal agreement with official scores than baselines based on metadata, response text, disclosure coverage, and an LLM-generated rubric, with its best variant significantly outperforming the strongest baselines. Further analyses demonstrate that process-aligned interval representations provide predictive information beyond disclosure coverage and remain effective with limited training labels.",
+        "source": "chatpaper",
+        "source_name": "ChatPaper/AI",
+        "citation_count": 0,
+        "published_date": "2026-12-15",
+        "authors": [
+          "Lei Zhang",
+          "Di Wang",
+          "Yi Wu",
+          "Yan Zhang",
+          "Zhiqi Shen"
+        ]
+      },
+      {
+        "title": "Deriving Probabilistic Argumentation: Semantics as Equilibria of One Canonical Game",
+        "slug": "deriving-probabilistic-argumentation-semantics-as-equilibria",
+        "url": "https://arxiv.org/abs/2612.22535",
+        "abstract": "Where probabilistic argumentation posits a distribution over extensions as a primitive, we derive one from a single game, for stable and grounded semantics on irreflexive frameworks. To every abstract argumentation framework $AF$ we associate a canonical game $G_{stab}(AF)$ whose players are the arguments themselves: asserting is worth $+1$ when no attacker is asserted, $-1$ otherwise, withdrawing $0$. The stable extensions are exactly the pure Nash equilibria, and grounded arguments are accepted with probability one at every equilibrium. Measured against the postulates of Hunter and Thimm, independent randomisation satisfies foundedness and a tight multiplicative bound yet violates coherence and optimism; passing to correlated equilibria, the distributions over stable extensions of Thimm, Baroni, Giacomin and Vicig reappear as the ex post correlated equilibria, a face of the correlated-equilibrium polytope, all of them justifiable. Independence breaks coherence; correlation over the stable extensions restores it. Every finite claim is verified in exact rational arithmetic.",
+        "source": "chatpaper",
+        "source_name": "ChatPaper/AI",
+        "citation_count": 0,
+        "published_date": "2026-12-15",
+        "authors": [
+          "Maxime Brouat"
+        ]
+      },
+      {
+        "title": "I-HWM: Identifiable Phase Space for Hamiltonian World Models",
+        "slug": "i-hwm-identifiable-phase-space-for-hamiltonian-world-models",
+        "url": "https://arxiv.org/abs/2612.22529",
+        "abstract": "World models learn latent coordinates for prediction and control, whereas canonical Hamiltonian dynamics require position and momentum coordinates. Rotations, mixtures, and rescalings can preserve predictions while changing the Hamiltonian operator in the learned coordinates. Chart contraction and unobserved dynamics can also lower geometric losses without improving the physical vector field. We introduce an identifiable Hamiltonian world model (I-HWM) that anchors an exact-dimensional phase chart to observed configuration and velocity. It defines momentum through a positive-definite metric, fits a one-step port-Hamiltonian transition, and calibrates predicted velocity during training. Experiments on linear and nonlinear systems recover the physical vector field after coordinate identification. Across DreamSAC, TD-MPC2, and GIT-STORM, I-HWM improves return or motion prediction while using the native world-model representations. These architectures span latent imagination, model-predictive control, and Transformer-based visual dynamics, showing that the approach transfers across world models. Our code is available at \\url{https://github.com/Stellaris167/I-HWM}.",
+        "source": "chatpaper",
+        "source_name": "ChatPaper/AI",
+        "citation_count": 0,
+        "published_date": "2026-12-15",
+        "authors": [
+          "Boyao Yang",
+          "Jin Li",
+          "Sen Cui",
+          "Changshui Zhang"
+        ]
+      },
+      {
+        "title": "From Probabilistic Argumentation to Three-Valued Weighted Gradual Semantics",
+        "slug": "from-probabilistic-argumentation-to-three-valued-weighted",
+        "url": "https://arxiv.org/abs/2612.22509",
+        "abstract": "Acceptance-only approaches to argumentation fail to distinguish between an argument being rejected and merely undecided. We combine probabilistic argumentation frameworks (PrAFs) and weighted gradual semantics by interpreting an argument's weight as its probability of being present. We show how to replace uncertain attacks by uncertain arguments while preserving the label probabilities of all original arguments. On this basis, we define PrAF-based weighted gradual semantics for grounded, preferred and stable labellings under both sceptical and credulous inference. Our central contribution is a three-valued semantics that assigns to each argument a triple of degrees, corresponding to being accepted, rejected, and undecided. We study the resulting semantics axiomatically. We recall the standard single-valued principles, introduce new principles tailored to the three-valued setting, and characterise which principles each variant satisfies.",
+        "source": "chatpaper",
+        "source_name": "ChatPaper/AI",
+        "citation_count": 0,
+        "published_date": "2026-12-15",
+        "authors": [
+          "Alessio Zaninotto",
+          "Nir Oren",
+          "Bruno Yun",
+          "Srdjan Vesic"
+        ]
+      },
+      {
+        "title": "RxMAS: An Evidence-Driven Multi-Agent System for Traceable Medication Recommendation",
+        "slug": "rxmas-an-evidence-driven-multi-agent-system-for-traceable",
+        "url": "https://arxiv.org/abs/2612.22478",
+        "abstract": "Medication recommendation is an important task in clinical decision support, aiming to identify a safe medication set for the target visit. Existing methods have improved predictive performance and medical reasoning. However, most methods still provide limited traceable evidence for specific medication choices and make little distinction among different medication needs. To address these limitations, we propose RxMAS, an evidence-driven multi-agent system for traceable medication recommendation. RxMAS treats the complete medication set as the decision unit in a hierarchical candidate space that distinguishes the continuation of current medications from the selection of additional medications. A dual-source evidence mechanism integrates empirical prescribing evidence with medical knowledge evidence. The resulting evidence is used to assess candidate medication combinations in terms of therapeutic goal coverage, support from prescribing priors, and patient-specific safety risks. The system links medication inclusion or exclusion decisions to supporting evidence, establishing a traceable evidence trail for an auditable recommendation report. Experiments on MIMIC-III and MIMIC-IV show that RxMAS improves medication recommendation performance and effectively controls drug-drug interaction risk.",
+        "source": "chatpaper",
+        "source_name": "ChatPaper/AI",
+        "citation_count": 0,
+        "published_date": "2026-12-15",
+        "authors": [
+          "Yue He",
+          "Huangwei Chen",
+          "Zuyi Long",
+          "Tianyu Lin",
+          "Yumeng Guo",
+          "Feiwei Qin",
+          "Zhu Zhu"
+        ]
+      },
+      {
+        "title": "EarthArena: Benchmarking Agents on Real-world, Long-Horizon Scientific Tasks in Earth Observation",
+        "slug": "eartharena-benchmarking-agents-on-real-world-long-horizon",
+        "url": "https://arxiv.org/abs/2612.22462",
+        "abstract": "Scientific investigations in Earth observation (EO) rely heavily on rigorous spatiotemporal reasoning and physical modeling, combining multi-source heterogeneous sensor data, geospatial processing pipelines, and interdisciplinary analysis into long-horizon workflows with interdependent stages. Spatiotemporal misalignments, preprocessing errors, and physical inconsistencies can propagate through these workflows and undermine scientific conclusions. Yet existing benchmarks provide limited evidence of whether AI agents can maintain scientific validity throughout realistic EO investigations. We introduce EarthArena, a benchmark comprising 129 executable tasks derived from 36 peer-reviewed publications across diverse EO domains. Each case organizes interdependent tasks around a scientific question, with reference results and human-reviewed rubrics for evaluating answers, intermediate artifacts, and execution evidence. Scientific feedback supports revision after an unsuccessful initial submission, with at most two submissions per task. Across six models and three agent harnesses, the best-performing configuration achieves a case-averaged Rubric score of 43.92, indicating substantial room for improvement. Further analyses suggest that visual access can support geospatial data interpretation and result verification, while performance varies with context management, scientific feedback, and domain tool availability. Model rankings also shift across harnesses, underscoring the importance of evaluating the complete agent system. Together, these findings highlight the need for stronger visual understanding and harnesses tailored to scientific workflows to advance AI agents in Earth observation.",
+        "source": "chatpaper",
+        "source_name": "ChatPaper/AI",
+        "citation_count": 0,
+        "published_date": "2026-12-15",
+        "authors": [
+          "Bingxian Wu",
+          "Zhounan Yu",
+          "Jin Bai",
+          "Zhuoxuan Li",
+          "Yidan Zhang",
+          "Tang Liu",
+          "Yukun Yan",
+          "Ling Yao",
+          "Zonghao Guo",
+          "Maosong Sun"
+        ]
+      },
+      {
+        "title": "Decentralized Coordination and Physics-Based Accountability of Grid-Forming Inverters through AI Agent Representations",
+        "slug": "decentralized-coordination-and-physics-based-accountability",
+        "url": "https://arxiv.org/abs/2612.22353",
+        "abstract": "The coordination of distributed grid-forming inverters is challenging because independently owned resources must achieve system-level stability and power-sharing objectives using decentralized and potentially malicious information about local capabilities and operating conditions. In this paper, we address this problem by introducing a decentralized coordination mechanism that combines AI agents, blockchain-based smart contracts, and physics-informed validation. Each AI agent, representing a specific grid-forming inverter, declares the inverter's expected power contribution for each coordination epoch, while smart contracts enforce the coordination rules and maintain an immutable record of declared and observed behaviour. A physics-based detection mechanism, combining cumulative-sum change detection with feeder-level physical constraints, identifies deviations between the agent's declarations and the associated inverter's physical behaviour without interfering with real-time stability dynamics. The AI agents are linked to their corresponding physical inverters through an ERC-8004-based identity and reputation layer offering a verifiable on-chain identity and enabling accountability and adaptive reduction of the inverter's contribution when misbehaviour is detected. Evaluation results using the PTProsumer dataset show that coordination reduces the mean absolute frequency deviation from 133 to 47 mHz under honest operation. When two of four malicious agents collaborate, detection reduces the deviation from 223 to 80 mHz, while incorporating declared uncertainty reduces false penalties from 18 to 6 per day. Experiments with up to 100 inverters demonstrate manageable computational and blockchain overhead.",
+        "source": "chatpaper",
+        "source_name": "ChatPaper/AI",
+        "citation_count": 0,
+        "published_date": "2026-12-15",
+        "authors": [
+          "Dan Mitrea",
+          "Tudor Cioara",
+          "Liana Toderean"
+        ]
+      },
+      {
+        "title": "StructReveal-Bench: Evaluating Evidence-Aware Claim Adjudication with Selective Visualization in Data Agents",
+        "slug": "structreveal-bench-evaluating-evidence-aware-claim",
+        "url": "https://arxiv.org/abs/2612.22335",
+        "abstract": "In raw-table analysis, correct computation can still lead to an unsupported claim when aggregate summaries obscure decisive structure. Existing benchmarks emphasize end-to-end execution or reasoning over provided charts, but rarely test whether agents can recognize insufficient evidence and acquire the structural evidence needed to justify a claim. We introduce StructReveal-Bench, a 300-instance benchmark of statistically deceptive raw-table tasks for evaluating evidence-aware claim adjudication under evidential uncertainty across five representative workflow demands. It includes a dedicated visualization-driven subset that requires agents to actively reveal otherwise hidden structure in raw data. We also propose PlotPilot, a claim-centered workflow that couples selective visualization with verification-driven local repair of conflicted support in one loop. Across GPT-5.4, Qwen3.7-plus, and DeepSeek V3.2, PlotPilot improves overall StructReveal-Bench accuracy over the best external baseline under each backbone by 6.67, 2.00, and 19.44 percentage points, respectively, while preserving competitive performance on standard data-agent benchmarks. Matched visual-access controls and two-backbone ablations suggest benefits from selective evidence acquisition and repair beyond visual access alone in the evaluated configurations. These results support treating visualization as a claim-conditioned evidence-acquisition action rather than a post-hoc presentation step.",
+        "source": "chatpaper",
+        "source_name": "ChatPaper/AI",
+        "citation_count": 0,
+        "published_date": "2026-12-15",
+        "authors": [
+          "Guohao Zhang",
+          "Yongshuo Chen",
+          "Ji Pei",
+          "Lin Xu",
+          "Shuai Yuan"
+        ]
+      },
+      {
+        "title": "ActiveTool Discovery and Retrieval for LLM Agents: From Relevance toExecution",
+        "slug": "activetool-discovery-and-retrieval-for-llm-agents-from",
+        "url": "https://arxiv.org/abs/2612.22756",
+        "abstract": "LLM agents discover tools in large catalogs such as Model Context Protocol (MCP) servers and Agent Skills, where the capabilities needed for execution may be semantically distant from the task description. We study active tool discovery as an acquisition-control problem, separating which capability to seek (target selection) from how to express the retrieval query (query rendering). We identify the Prerequisite Exposure-Selection Gap: when shown the inferred frontier of unmet prerequisites, LLMs given discretion select an on-frontier capability in at most 20% of decisions across the evaluated model families and reasoning-effort settings. Explicit instruction raises this rate to 77% in the main policy comparison. We formulate Execution-Grounded Capability Acquisition (EGCA), in which evolving execution dependencies determine which capability an agent seeks next. ToolDerive implements EGCA by reasoning backward from the goal when typed execution stalls, identifying an unmet input requirement and retrieving a tool that can supply it without a precompiled dependency graph. At fixed execution states and with identical query rendering, execution-derived targets recover more missing tools from reference routes than matched alternatives. In a prespecified intervention, shifting target selection from an LLM given prerequisite information to the dependency model raises PlanBench-XL task completion from 8.3% to 56.7%. In full-system evaluations with a 20-retrieval cap and the official scorer, ToolDerive solves 70.7% of tasks versus 17.3% for BRIA and 13.3% for MCP-Zero. On MCP-Atlas, it reaches 79.7% mean claim coverage versus 40.1% for BRIA and 54.7% for MCP-Zero.",
+        "source": "chatpaper",
+        "source_name": "ChatPaper/Computation and Language",
+        "citation_count": 0,
+        "published_date": "2026-12-15",
+        "authors": [
+          "Mohammad Asadolahi",
+          "Amirfarhad Farhadi",
+          "Azadeh Zamanifar",
+          "Touraj BaniRostam",
+          "Samira Talebi"
+        ]
+      },
+      {
+        "title": "LLM Code Judging Declines Less Than Code Writing in Low-Resource Programming Languages",
+        "slug": "llm-code-judging-declines-less-than-code-writing-in-low",
+        "url": "https://arxiv.org/abs/2612.22722",
+        "abstract": "Large language models write much worse code in low-resource programming languages, which have little public code to learn from. We ask whether they also lose the ability to judge code in these languages, that is, to tell a correct program from an incorrect one. We test six open models ranging from 2B to 27B parameters on HumanEval and MBPP problems across 18 programming languages from MultiPL-E. We find that writing accuracy falls steeply as public code becomes scarce, but judging skill falls much less. In the three rarest languages, OCaml, D, and Racket, Qwen3.5-9B retains only 26% of its Python writing accuracy but 76% of its Python judging skill. This gap is reliable for five of six models on HumanEval and all six on MBPP, and it shrinks as models grow. We also test whether judging can improve code generation. Among ten generated programs, selecting the compiling program with the highest judge score improves accuracy by up to 16 percentage points over random selection among compiling programs in the three rarest languages.",
+        "source": "chatpaper",
+        "source_name": "ChatPaper/Computation and Language",
+        "citation_count": 0,
+        "published_date": "2026-12-15",
+        "authors": [
+          "Aayush Neupane",
+          "Janak Sharma"
+        ]
+      },
+      {
+        "title": "DEFECT: Query-Calibrated Mixed-Precision KV Cache Compression for Long-Context LLM Serving",
+        "slug": "defect-query-calibrated-mixed-precision-kv-cache-compression",
+        "url": "https://arxiv.org/abs/2612.22714",
+        "abstract": "Long-context LLM serving is increasingly constrained by the memory capacity and bandwidth required to store and stream the KV cache. Existing low-bit KV-cache methods often apply rotations to keys or allocate precision heuristically for each key dimension, although key errors affect attention scores through the distribution of incoming queries and RoPE couples key dimensions in fixed two-dimensional pairs. We present DEFECT, a query-calibrated mixed-precision KV-cache compression system for efficient long-context LLM serving. DEFECT uses each pre-RoPE coordinate pair as the common unit for codebook learning, precision allocation, storage layout, and fused decoding. During offline calibration, it learns candidate two-dimensional codebooks for every RoPE pair and weights their reconstruction errors by query energy. A global allocation solver then assigns mixed precision across all heads under a configurable target key-cache budget. At runtime, DEFECT stores pair-major label bands and reconstructs keys inside a fused Triton attention decoder. At 2.13 bits per element (BPE) for the KV cache, DEFECT remains competitive with compressed baselines operating at 2.41--4.61 BPE on retrieval and reasoning tasks while reducing measured KV-cache storage by $7.33\\times$ relative to the BF16 cache. On a single NVIDIA A800, end-to-end measurements show up to $1.59\\times$ speedup at large batch sizes, while DEFECT supports longer contexts within the same memory budget. Overall, DEFECT offers a favorable rate--quality frontier for KV cache quantization.",
+        "source": "chatpaper",
+        "source_name": "ChatPaper/Computation and Language",
+        "citation_count": 0,
+        "published_date": "2026-12-15",
+        "authors": [
+          "Hongyu Su",
+          "Kun Quan",
+          "Shuai Zhang",
+          "Zuchao Li",
+          "Haojun Ai",
+          "Baoyuan Qi"
+        ]
+      },
+      {
+        "title": "Do We Need Specialized Prompt Optimizers Anymore? A Prompt Harness for Turning Coding Agents into Prompt Scientists",
+        "slug": "do-we-need-specialized-prompt-optimizers-anymore-a-prompt",
+        "url": "https://arxiv.org/abs/2612.22663",
+        "abstract": "Automatic prompt optimization typically relies on specialized search algorithms designed specifically for instruction space. We ask whether an off-the-shelf coding agent, equipped only with standard file and shell tools, can replace dedicated prompt optimizers under bounded evaluation budgets. Empirically, existing approaches exhibit complementary failure modes: specialized optimizers routinely overrun evaluation caps and bloat prompts, whereas unconstrained coding agents overfit to training traces and copy sensitive examples into the prompt. We introduce \\textbf{PS-Harness} (Prompt Scientist-Harness), a lightweight execution environment that bounds an off-the-shelf coding agent through structural length constraints, paired micro-batch screening, and sequential validation racing. Across diverse benchmarks and model families, PS-Harness matches or outperforms specialized prompt optimizers under tight budgets while enforcing strict budget compliance, producing compact instructions, and eliminating training-data memorization.",
+        "source": "chatpaper",
+        "source_name": "ChatPaper/Computation and Language",
+        "citation_count": 0,
+        "published_date": "2026-12-15",
+        "authors": [
+          "Sanket Badhe",
+          "Deep Shah",
+          "Nehal Kathrotia",
+          "Priyanka Tiwari"
+        ]
+      },
+      {
+        "title": "BCA: Bidirectional Causal Attention",
+        "slug": "bca-bidirectional-causal-attention",
+        "url": "https://arxiv.org/abs/2612.22625",
+        "abstract": "Causal attention makes generation efficient by computing each key once, from its left context, and reusing it from a frozen KV cache. But causality constrains only the query at each step, not the cache it reads: an earlier key may absorb its right context, the tokens observed after it up to the current query. We call this capability bidirectional decoding. Existing approaches either lack it or realize it only by re-encoding the prefix at every step. We introduce Bidirectional Causal Attention (BCA), which realizes it natively with a self-updating cache. BCA encodes each key's right context with a segmental linear attention, and linearity lets every key draw on the prefix states of a single causal scan. Attention folding rewrites the right-context contribution as a dot product of query and key features, so BCA is standard attention with a few extra dimensions: training is one scan followed by one attention pass, and decoding keeps the cache append-only. With dedicated kernels, BCA trains at step times comparable to standard attention on the same local-global backbone. On a compute-optimal ladder from 3e18 to 1e21 FLOPs, full attention needs 15-26% more compute to match BCA's loss; BCA also improves long-context performance on RULER up to 128K and mitigates the accuracy drop of standard causal attention on value-before-key retrieval.",
+        "source": "chatpaper",
+        "source_name": "ChatPaper/Computation and Language",
+        "citation_count": 0,
+        "published_date": "2026-12-15",
+        "authors": [
+          "Bailin Wang",
+          "Chong Wang"
+        ]
+      },
+      {
+        "title": "Random-Token Replacement Shifts Grammatical Errors Toward Frequent Words",
+        "slug": "random-token-replacement-shifts-grammatical-errors-toward",
+        "url": "https://arxiv.org/abs/2612.22587",
+        "abstract": "Random-token replacement and masking are input-corruption augmentations for pretraining autoregressive language models. Each lowers validation loss when the training data is heavily repeated. We show that replacement, unlike masking, shifts the grammatical errors of the model toward frequent words. Most of this shift arises because the model cannot see which tokens were replaced. We train models of 97M, 287M and 935M parameters on BabyLM Strict-Small, a 10M-word corpus, for 22 epochs. We test them on BLiMP minimal pairs. With a constant learning rate, replacement and masking lower final validation loss by similar amounts, but only replacement decreases BLiMP accuracy, by 1.9 to 2.9 points. On pairs in which word frequency alone favors the ungrammatical sentence, replacement decreases accuracy by 6.8 to 9.1 points, while on the other pairs it increases accuracy by 1.4 to 3.3 points. The shift is not limited to heavily repeated data. It appears after about 2 epochs, also on a 10 times larger corpus on which no corruption lowers validation loss. We further show that a trainable corruption marker at each corrupted position removes most of the shift, while the same marker at random positions does not. A Bayes-optimal analysis predicts the direction of the shift. When corrupted positions are invisible to the model, the loss-minimizing predictor gives less weight to tokens that are unlikely in their context. As the corruption rate approaches one, this predictor comes to score a whole sentence by word frequency alone, and in trained models the shift of replacement grows with the corruption rate. When input corruption inserts random tokens, the corrupted positions should be visible to the model.",
+        "source": "chatpaper",
+        "source_name": "ChatPaper/Computation and Language",
+        "citation_count": 0,
+        "published_date": "2026-12-15",
+        "authors": [
+          "Wonsup Shin",
+          "Jingu Kim"
+        ]
+      },
+      {
+        "title": "Social Media Analysis in the Transformers Era: Insights and Recommendations from a COVID-19 Case Study on Multilingual Sentiment Analysis",
+        "slug": "social-media-analysis-in-the-transformers-era-insights-and",
+        "url": "https://arxiv.org/abs/2612.22583",
+        "abstract": "Sentiment analysis is widely applied to social media data in interdisciplinary research, including public health. Despite recent advances in NLP, many such analyses still rely on traditional methods, such as lexicons, highlighting a disconnect between non-expert users and NLP research. To address this gap, we provide recommendations across various categories to support non-expert users in selecting appropriate methods. These recommendations are informed by a COVID-19 case study that we conducted, which reflects a real-world applied setting. Using a curated, multilingual dataset of annotated tweets, we compare various commonly used approaches, including those based on transformer-based language models. Our findings show that fine-tuned encoder LMs offer the strongest performance, while LLMs remain competitive when prompted effectively. However, amongst other requirements, fine-tuning encoder LMs depends on the availability of sufficient data and expertise. In their absence, LLMs offer a viable alternative.",
+        "source": "chatpaper",
+        "source_name": "ChatPaper/Computation and Language",
+        "citation_count": 0,
+        "published_date": "2026-12-15",
+        "authors": [
+          "Tristan Naidoo",
+          "Neil Ferguson",
+          "Jose Camacho-Collados"
+        ]
+      },
+      {
+        "title": "4DCodeArena: Benchmarking Coding Agents for Executable 4D World Modeling",
+        "slug": "4dcodearena-benchmarking-coding-agents-for-executable-4d",
+        "url": "https://arxiv.org/abs/2612.22564",
+        "abstract": "Coding agents can now write executable programs that synthesize three-dimensional scenes and animations. Visually grounded 4D world modeling, however, demands more than matching a single view or scripting a detached motion: an agent must reconstruct an observed 3D scene and then evolve that same world toward a new goal. A scene that looks right from the opening camera can fall apart once motion begins, and an animation that reaches its target can still contradict the observed structure or its own history. Existing benchmarks largely test static procedural modeling, replay of motion already present in the input, or text-only simulation without visual grounding. We introduce 4DCodeArena, a benchmark of 158 tasks (79 image-conditioned and 79 video-prefix tasks) spanning seven scene domains and six task families. Given a visual reference and a goal-focused English specification, an agent works in an isolated container for up to four hours to build an editable Blender scene and render its evolution. Video tasks additionally require reconstructing the full observed prefix in 3D and continuing across the observation boundary while preserving identities, motion phases, and prior state changes. A sealed verifier scores each submission on 4,233 graded atomic checks that separate World Construction from World Transition, combining deterministic Blender program checks with a fixed multi-view visual judge. Evaluating frontier model-harness systems reveals a wide capability gap between the strongest and weakest agents. Weaker systems often produce animations that run but rest on collapsed 3D layouts, while contact-rich physical causality remains the hardest dimension for every system. Even the strongest agents rarely deliver fully defect-free worlds, leaving substantial headroom for future work.",
+        "source": "chatpaper",
+        "source_name": "ChatPaper/Computation and Language",
+        "citation_count": 0,
+        "published_date": "2026-12-15",
+        "authors": [
+          "Zheng Jiang",
+          "Dongyu Chen",
+          "Rui Zhu",
+          "Yiming Chen",
+          "Houde Qian",
+          "Chaoyang Li",
+          "He Wang",
+          "Ling Li",
+          "Bo Peng",
+          "Yuxuan Liu",
+          "Lifeng Sun"
+        ]
+      },
+      {
+        "title": "Rubric-as-a-Variable: A Large-Scale Controlled Study of Rubric Design Properties and LLM-Judge Reliability",
+        "slug": "rubric-as-a-variable-a-large-scale-controlled-study-of",
+        "url": "https://arxiv.org/abs/2612.22475",
+        "abstract": "Rubric-based LLM judges now grade benchmarks and supply rewards for training. How the rubric is written is left uncontrolled, and its effect is hard to isolate because verdicts also change under a rerun or a paraphrase. We propose a controlled-rewrite design with a five-vote measurement framework. Five rewrite operators each violate one writing property of a well-formed criterion, humans judge every rewritten criterion, and a paraphrase control sets the zero point. Five human votes per item suffice to estimate the error that all judges share, which judges alone cannot identify and adding judges does not remove. On 4,875 items from 240 Chinese tasks, judged by nine LLM judges and five annotators, compounding, subjectivizing, and context-removal rewrites make a judge change 4.4, 7.3, and 3.0 percentage points more of its verdicts than paraphrase does, and compounding and coarsening nearly double its error against humans. Judges err together, the original criteria included: where all five annotators agree, the majority of nine judges removes only about 50% of the disagreement with humans, against 82%-89% if judges erred independently given item difficulty. The human reference is itself uncertain: annotators re-judging the same item flip 8.6% of the time, 2.6-3.1 times as often as rerun judges. The results tell rubric authors which defects to fix first and let maintainers estimate a panel's shared error from five human votes per item on a sample.",
+        "source": "chatpaper",
+        "source_name": "ChatPaper/Computation and Language",
+        "citation_count": 0,
+        "published_date": "2026-12-15",
+        "authors": [
+          "Chao Li",
+          "Yingying Yu",
+          "Ruixia Sheng",
+          "Tao Wang",
+          "Bengu Wu"
+        ]
+      },
+      {
+        "title": "Cross-Lingual Equity in LLM Phonological Competence: G2P and IPA Comprehension",
+        "slug": "cross-lingual-equity-in-llm-phonological-competence-g2p-and",
+        "url": "https://arxiv.org/abs/2612.22457",
+        "abstract": "How equitably do large language models (LLMs) produce and interpret phonological representations across languages? We evaluate nine LLMs on grapheme-to-phoneme conversion (G2P) in 108 languages. In 60 of these languages, six models also answer matched reading comprehension questions. Each item appears in standard orthography and in a version with the passage, question, and answer options transcribed in the International Phonetic Alphabet (IPA). The seven core models rank languages almost identically by phoneme error rate (Kendall's $W = 0.910$), with substantially higher error rates in low-resource languages. Language family accounts for the largest share of explained variation in G2P error. All six models answer fewer questions correctly in the IPA condition, with mean accuracy losses ranging from 2.2 to 32.0 percentage points. Across languages, these losses correlate strongly with mean G2P phoneme error rates (Spearman's $\\rho = 0.764$). Verbalized confidence tracks how closely transcriptions match the reference. Yet among responses with reported confidence of at least 90%, exact-match accuracy averages only 39.9% across the seven core models. High-confidence responses are especially unreliable in low-resource languages. Five examples in the target language narrow the estimated absolute gap in phoneme error rates between low- and high-resource languages in all seven models. One model upgrade narrows this gap while widening the gap in whole-word errors. Evaluations of cross-lingual equity should report which languages benefit from model improvements and how conclusions vary across metrics.",
+        "source": "chatpaper",
+        "source_name": "ChatPaper/Computation and Language",
+        "citation_count": 0,
+        "published_date": "2026-12-15",
+        "authors": [
+          "Qi Li",
+          "Peida Miao",
+          "Tao Ji",
+          "Tao Gui",
+          "Qi Zhang",
+          "Xipeng Qiu",
+          "Xuanjing Huang"
+        ]
+      }
+    ]
+  }
+}
