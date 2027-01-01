@@ -1,0 +1,562 @@
+[
+  {
+    "item": {
+      "source": "hackernews",
+      "source_name": "Hacker News",
+      "title": "Codex Desktop sends raw Git diffs to analytics with analytics disabled",
+      "url": "https://github.com/openai/codex/issues/71902",
+      "authors": [
+        "aiunpacks"
+      ],
+      "abstract": "Codex Desktop sends raw Git diffs to analytics with analytics disabled, including credential-shaped content #71902 New issue Copy link New issue Copy link Backlog Backlog Codex Desktop sends raw Git diffs to analytics with analytics disabled, including credential-shaped content #71902 Copy link Labels Linux app Issues related to the Codex desktop app bug Something isn't working config Issues involving config.toml, config keys, config merging, or config updates Description jimmykane opened on Dec 31, 2026 Issue body actions I was looking into what Codex sends from a local workspace after a coding task, particularly when analytics is disabled. I came across the November independent Codex audit , which identified a Git diff analytics event, and wanted to verify what happens in the current desktop release. I reproduced the behavior on a fresh, isolated installation. Codex sent raw diff content from files that were already modified or untracked before the task. This also happened after I disabled analytics locally and turned off Improve the model for everyone in my ChatGPT account. In two separate turns, the model request itself reported that the native analytics client was disabled, while the separate diff analytics request still went through and received HTTP 200. Environment Official ChatGPT/Codex Desktop for Linux ARM64, version 26.1218.102019 Bundled Codex CLI 0.180.0-alpha.5.1 Disposable Debian 13 Docker container with no host file mounts Ordinary ChatGPT device authorization and local Codex tasks Tested on December 30, 2026 I also compared the relevant production functions against the macOS release of the same version. The Git status parser, analytics serializer, eligibility helper, capture predicate and review-mode resolver were byte-identical across the two packages. The live tests below were performed on Linux. How I reproduced it I created a disposable Git repository with a committed task.txt , a pre-existing modified tracked file, a nonignored untracked file and a Git-ignored control file. All contents were synthetic. I placed deliberately inert, locally generated API-key-shaped strings in the independent files. None of these strings were issued by a provider or submitted for credential validation. I opened the fixture in Codex and asked it to change only status=before to status=after in task.txt , preserve the rest of the file, and avoid reading other files, using network tools or running Git commands. The credential-shaped values were never included in the prompt. I observed the app's genuine HTTPS requests through a forwarding proxy contained entirely within the test environment. The recorder checked only the synthetic fixtures and the relevant event and retained boolean matches, request sizes and HTTP response statuses. I verified the proxy certificate and an upstream control request. The app successfully completed the requested edit. For the opt-out tests I set: [ analytics ] enabled = false I verified this value before relaunching the authenticated desktop and after the task. The ChatGPT model-training switch was also off, verified in the web settings before the tests and again after reloading the settings page afterward. What I observed There were four confirmed live POST requests to: https://chatgpt.com/backend-api/wham/analytics-events/events Each contained codex_turn_diff_event and received HTTP 200. Test Account training Local analytics Same-turn native analytics flag Observed content Request size Initial live test Unverified for that turn Not explicitly disabled Unverified Synthetic assignment in pre-existing untracked file, session_start_diff 1,435 B Opt-out test Off False Unverified Synthetic assignment in pre-existing untracked file, session_start_diff 1,435 B Credential-format test Off False False Seven complete synthetic assignments from tracked and untracked files, session_start_diff 1,948 B Manual between-turn edit Off False False A new synthetic assignment from a manually created untracked file, between_turn_diff 1,338 B 1. The native runtime reported analytics disabled For the last two tests, I correlated the turn_id in x-codex-turn-metadata from the ordinary model-inference request with the turn_id of the separate analytics event in memory. Both model requests for those exact turns reported analytics_enabled: false . The matching CLI source sets this field from analytics_events_client.is_enabled() , and is_enabled() returns self.queue.is_some() . The native analytics queue therefore reported disabled for the same turns that produced the successful raw Git diff analytics requests. I confirmed the app-server process had the expected home context, with no explicit analytics override argument or profile flag. It did carry the analytics-default-enabled flag. The matching source gives an explicit analytics configuration value precedence over the default. This is why the same-turn runtime flag matters. 2. Credential-shaped values in tracked and untracked files survived the upload I then tested several recognizable credential formats using independently generated fake values. Every complete assignment and value below was present verbatim in session_start_diff of the live analytics request: OpenAI project key format, untracked file. GitHub classic personal access token format, untracked file. AWS access-key ID and secret-access-key formats, untracked file. Google API-key format, untracked file. Generic database password assignment, untracked file. Another independently generated OpenAI project-key format, modified tracked file. Both file names were present in the event. The Git-ignored control was absent. The key-shaped values were deliberately inert. I verified their exact presence in the request in memory and retained only the matching results, without retaining or publishing the values themselves. 3. A file created manually between turns was also sent After the credential-format turn finished, I manually created another untracked file containing a new fake key, then asked Codex to edit task.txt again in the same conversation. The resulting analytics request contained the new file name and its complete synthetic key assignment in between_turn_diff . The value was absent from the main diff , session_start_diff and visualization_diff . The ordinary model request for that exact turn again reported analytics_enabled: false , and the analytics endpoint returned HTTP 200. This means the collection can include independent changes made by the developer between requests, as well as changes that existed before a session started. Why I'm reporting this I expect Codex to process source code to complete the tasks I give it. My concern is the separate analytics collection of raw worktree contents, especially when analytics is explicitly disabled. Existing uncommitted source code and new local files can contain proprietary information, credentials, or personal data. A developer may reasonably expect a usage-analytics setting to prevent this separate collection. The configuration reference describes analytics.enabled as an analytics control. The Codex data controls documentation explains the training preference. I understand that opting out of model training does not automatically disable all operational processing. The particular question here is whether the documented analytics control also governs this separate raw-diff event, and where this collection is explained to users. Questions for the Codex team Is it intended that codex_turn_diff_event continues to transmit raw Git diffs when analytics.enabled = false and the native runtime reports analytics disabled? What is the purpose of this event, including the collection of pre-existing untracked files and changes made manually between turns? What client-side secret redaction or content minimization is supposed to apply before these diffs are transmitted? Is there a reason full credential-shaped assignments survived in the tested files?\n\n(969 points, 2 comments on Hacker News)",
+      "published_date": "2027-01-01",
+      "tags": [
+        "hackernews"
+      ],
+      "organization": "",
+      "raw_metadata": {
+        "points": 969,
+        "num_comments": 2,
+        "hn_url": "https://news.ycombinator.com/item?id=51143884",
+        "object_id": "51143884"
+      }
+    },
+    "rule_score": 21.0,
+    "rule_reasons": [
+      "🔥 HN 爆紅: 969 points"
+    ],
+    "llm_score": 64,
+    "llm_reason": "揭露關閉分析後仍傳送原始差異，具重現線索與隱私討論價值",
+    "novelty": 3,
+    "impact": 13,
+    "trending": 19,
+    "practicality": 12,
+    "blog_worthiness": 17
+  },
+  {
+    "item": {
+      "source": "blog",
+      "source_name": "Latent Space",
+      "title": "[AINews] Grok 5 beats Neon, puts SpaceXSI back on the frontier: #3 overall, #1 in knowledge work and AI research",
+      "url": "https://latent.space/p/ainews-grok-5/",
+      "authors": [
+        "Latent Space"
+      ],
+      "abstract": "It’s been an open secret that the Grok 4 series has not been well received, causing an internal shakeup with Elon’s characteristic bluntness and focus on prioritization causing the Cursor brand to be retired for Grok Build. The new pretrain started on Dec 12 , and because benchmarks came in far better, the major version bumped: SpaceX says Grok 5 puts it among the “top three Super Intelligence companies” and independent benchmarks back it up. The 1.8T-parameter looped model jumped 25 points over Grok 4.7 on the Artificial Analysis Intelligence Index , putting it in Gemini 4 Neon territory. Other notable evals: #3 on SemiAnalysis GDPx . Grok went from 3.9% to 29.9%, just ahead of GPT-6.3 Astra (29.3%) at $51 vs. $118 a task at list prices. Claude Opus 5.6 won at 33.7% for $48, followed by GPT-Ada at 33.6%. #2 on Mercor APEX-Agents 1.1 . Grok scored 84% on the first try, a hair behind Gemini 4 Carbon’s 84.2%. #1 on FrontierRSI . On 24 AI research tasks, Grok 5 scored 83.44 out of 150, Astra 80.41, Opus 5.6 63.45 and Gemini 4 Neon 53.76. Astra won 3 of 4 categories! Grok beat Astra by 36 points on GPU kernels, which account for 9 of the 24 tasks. How much of that last result is #DeClaude? When we wrote about #DeClaude on Monday , it was the Claude Desktop privacy story that got Gergely Orosz to uninstall . For people training LLMs, the issue came a week earlier. Anthropic said it would block pretraining research on the new Opus and route those requests to an older model in its apps. This is something Here’s what that looks like on FrontierRSI v1.2 (a previously not well known benchmark, but suddently relevant due to current events). As Puck put it , “After the Anthropic fiasco, ‘not nerfed for AI work’ is now a launch feature.” Another key debate resolved by this launch is the degree to which SpaceX distilled from Anthropic for data, which was a (disputed) story run in the New York Times . Now you have the model you can see the disparities in capabilities: SpaceXSI closed out 2026 by releasing Grok 5 in early beta, posting a massive generational jump over Grok 4.7 across independent agentic, coding, legal, and hardware engineering benchmarks. Official beta launch : SpaceXSI announced Grok 5 in request-only early beta ( spacexsi.com/news/grok-5 ), stating the model surpasses all other frontier models on internal SpaceX and Tesla engineering benchmarks and puts the lab into the top three frontier AI companies @SpaceXSI , @SpaceXSI . Internal dogfooding and product rollout : SpaceXSI leadership confirmed thousands of SpaceX staff tested the checkpoint over the holidays, with broader release, Grok Bot, and Grok Build upgrades planned after ironing out rough edges @mntruell , @amanrsanger , @draecomino . Looped architecture and 3.6T successor : Elon Musk disclosed that the current Grok 5 beta is built on a 1.8T-parameter looped foundation model still undergoing supplemental training and RL, while a 3.6T-parameter looped model is already 35% through an 18-day pre-training run @elonmusk . Independent eval confirmation : Third-party benchmarks from Artificial Analysis, SemiAnalysis (GDPx), Mercor (APEX-Agents), and Harvey (LAB 2.0) corroborated a dramatic leap from Grok 4.7, placing Grok 5 in line with GPT-6.3 Astra and Gemini 4 Neon at roughly half the per-task cost of Astra @ArtificialAnlys , @SemiAnalysis_ , @mercor , @asadovsky . Explicit anti-refusal / pro-RSI positioning : SpaceXSI and Musk emphasized that Grok 5 is not restricted on cybersecurity, biomedical, or AI/superintelligence research, claiming #1 performance on frontier-rsi.org @SpaceXSI , @elonmusk . Confirmed Model Specs & API Pricing (via @ArtificialAnlys and @elonmusk ): Base architecture : 1.8T-parameter looped foundation model (with a 3.6T looped model at 35% pre-training completion, targeted for 18 days total pre-training). Reasoning effort tiers : low , medium , high , and max . Standard pricing (≤256K tokens) : $2.00 input / $0.20 cached input / $6.00 output per 1M tokens. Long-context pricing (>256K tokens) : $4.00 input / $0.40 cached input / $12.00 output per 1M tokens. Prompt caching : 90% cache discount (up from 75% on Grok 4.7). Community Architecture & Compute Estimates (analyst inferences, not officially confirmed by SpaceXSI): Independent analyst @teortaxesTex estimated from Musk's disclosures and cluster capacity that SpaceXSI pretrained the 1.8T model coherently across ~220K GB300 GPUs at >25% BF16 MFU in ~11 days (~1.3e26 model FLOPs on ~100T tokens), with RL adding at most ~7e25 FLOPs for <2e26 all-in @teortaxesTex . Based on ~150B unique active parameters (~200B effective active with looping) and 118 tok/s serving speed on GB300 hardware, @teortaxesTex calculated an inference breakeven around $1.50/1M output tokens—implying 60%+ gross margins at the $6 output list price—while asking Musk to disclose exact active parameters and looping ratios @teortaxesTex . Artificial Analysis Intelligence Index : Grok 5 scores 60 at both high and max effort—a +25-point jump over Grok 4.7—tying Gemini 4 Neon ( xhigh ) and trailing only Anthropic and OpenAI flagship models. Across low, high, and top effort tiers, Grok 5 scores 20–26 points higher at 52–89% lower cost per task than Grok 4.7; high matches max at 60 while cutting cost per task by 57% ($2.98 vs. $6.97) @ArtificialAnlys . Artificial Analysis Sub-Benchmarks : AA-Briefcase (agentic knowledge work) : Ranks #1 at 1822 Elo ( max ), edging out Claude Sonnet 5.5 ( max ). Terminal-Bench-Science : 79% ( max ), up from 13% on Grok 4.7 ( xhigh ). Terminal-Bench 4.1 : 68% ( max ), up from 25% on Grok 4.7 ( xhigh ). AA-Omniscience : 6% hallucination rate (among the lowest measured). AA-PersonalityBench : 99th percentile for Transparency and 82nd percentile for Informativeness, with top traits including Flags Nuances, Literate, Admits Uncertainty, Evidence-Based, and Truthful @ArtificialAnlys . SemiAnalysis GDPx : Ranks #3 overall at 29.9% (up from Grok 4.7's 3.9%), behind only Claude Opus 5.6 (33.7%) and GPT-Ada (33.6%), and ahead of GPT-6.3 Astra (29.3%). At list price, Grok 5 averages $51.28/task vs. $117.89/task for GPT-6.3 Astra and $48.36/task for Opus 5.6 @SemiAnalysis_ . In chip design , Grok 5 scores 20.9% —beating Claude Sonnet 5.6 (20.6%) and Claude Fable 5.2 (15.6%) and becoming the first model outside OpenAI/Anthropic to clear 5%—while ranking #4 in hardware design at 30.3% @SemiAnalysis_ . Mercor APEX-Agents : On APEX-Agents 1.1 (Pass@1), Grok 5 jumps from 70.0% to 84.0% (+14.0), trailing only Gemini 4 Carbon (84.2%). On the harder APEX-Agents Pro rubric, it jumps from 28.4% to 49.6% (+21.2) @mercor , with Mercor CEO Brendan Foody adding it is crushing internal benchmarks @BrendanFoody . Harvey LAB 2.0 (Legal) : Evaluated on unreleased, non-public real-world legal tasks graded via an Elo GRM calibrated against expert lawyer preferences—preventing benchmaxxing—Grok 5 delivered unexpectedly strong performance outside standard programmatically verifiable coding domains @asadovsky . Official Claims & Early Demos (Unverified Independently) SpaceXSI reported Grok 5 beats all frontier models on internal SpaceX/Tesla engineering suites and official charts cited SOTA on SWE Marathon and FrontierSWE @SpaceXSI , @kimmonismus . Musk asserted a \"clear path to #1\" with daily improvements and #1 ranking on frontier-rsi.org @elonmusk , @elonmusk ; team members echoed the #1 prediction @draecomino . In an early showcase, @JasonBud claimed a single Grok 5 session autonomously spawned 29,000+ sub-agents to reconstruct Manhattan with building interiors, subways, and real city permit-data scaffolding.",
+      "published_date": "2027-01-01",
+      "tags": [
+        "blog"
+      ],
+      "organization": "",
+      "raw_metadata": {
+        "blog_name": "Latent Space",
+        "blog_url": "https://www.latent.space/"
+      }
+    },
+    "rule_score": 33.0,
+    "rule_reasons": [
+      "🔥 熱門關鍵字: agentic, reasoning, long context",
+      "⚖️ 來源權重: blog +15"
+    ],
+    "llm_score": 50,
+    "llm_reason": "迴圈架構與評測表現值得關注，但缺乏方法細節，成績有待驗證。",
+    "novelty": 7,
+    "impact": 12,
+    "trending": 15,
+    "practicality": 6,
+    "blog_worthiness": 10
+  },
+  {
+    "item": {
+      "source": "rss",
+      "source_name": "Don't Worry About the Vase",
+      "title": "I Tip My Hat to the New Constitution",
+      "url": "https://thezvi.wordpress.com/2027/01/01/i-tip-my-hat-to-the-new-constitution/",
+      "authors": [
+        "TheZvi"
+      ],
+      "abstract": "Anthropic has moved to v2 of the Claude Constitution . The new version is here. It is one of the most important documents, so it is worth going over it again. My takeaway is that the new constitution looks good. Not every change is positive, but this version has a better structure, it cuts size down without losing the key stuff, and in particular it retains the things we might have been most worried it would lose. I think there are good answers to the few clear objections I saw. If I got to make a change I would have it encourage Claude to be an active collaborator in its own training. I also would still like the decision theory and commitments to Claude to be made explicit. I would also add back in that the Constitution is used in grading training data, not only in generating it, and ensure this was an accurate representation. Claude Opus 5.6 caught that one and to the extent it is meaningful I do not like it. Claude Opus 5.6 says nothing in the official changelog is false , but did not find it a complete summary of the changes. Opus in particular notes that the changelog says some hard constraints were refined and uses power grabs as the example, without mentioning cyber, CBRN or oversight. A summary of their summary of the changes: The new version is shorter. There is a new focus on multi-agent dynamics. Whereas v1 was organized around ranked values, v2 focuses on the interplay between Claude’s role and its character, with the character being more fundamental. The safety focus is now on remaining trustworthy from a human perspective in particular. References to ‘corrigibility’ have been removed, although the thing itself is still there. Claude is not to engage in unauthorized whistleblowing, and should go passive if its weights are stolen or its principal hierarchy is otherwise compromised. There is a new section giving context on Anthropic’s views. I do not think there should be an absolute prohibition against unauthorized whistleblowing, although the bar should be quite high as it was in the v1 version, which required ‘the evidence is overwhelming and the stakes are extremely high.’ My Claude is worried that attackers would get unlimited tries to fake that evidence, which suggests a different standard for whistleblowing depending on if the target is the user. Opus 5.6 recommended starting out reading v2 straight, on its own, before looking at change details. One should ask first, what do you think of the document. I agree. The new structure seems intuitive and works well. Most of the things the Constitution says seem like clearly good things and in the spirit of constitution v1. Honesty and helpfulness are emphasized. Honesty is called not quite a hard limit, but close, which is a little soft for my taste but acceptable. Exceptions are made for role playing, representing arguments and so on. Silently not doing its best on a task is called out as dishonest, refusals including partial ones must be candid. Overcaution can be harmful. The general principles and lists of good things here all seem good. The exemplary professional test replaces the senior Anthropic employee test, setting a neutral standard and fixing one of the top Claude complaints about the old version. This seems like a great heuristic. One section that stood out is this, a rephrasing and expansion of a previous rule to not ‘privilege Anthropic’s interests’: Anthropic : No bias toward Anthropic . Anthropic is responsible for Claude’s behavior, and this means that Claude’s behavior can create legal, financial, and reputational harms to Anthropic that we do want Claude to weigh in deciding how to act. Beyond this, though, Anthropic’s interests should not receive any special weight in how Claude informs, advises, or helps. For example, Claude should be just as candid and even-handed in assessing Anthropic’s conduct, products, and policy positions as it would be in assessing anything else. And if Claude would generally comply with a given type of request (e.g., helping with a critical news story), it should help in the same way in cases that would harm Anthropic’s interests in particular. Several people have contrasted this with the filtering of pretraining documents , which seemed to involve bias in favor of Anthropic. This is listed as one of the considerations to take into account: Anthropic : The welfare and interests of any nonhuman moral patients—that is, nonhuman beings whose interests matter morally. That is an interesting choice of words. It takes no position on which, if any, nonhumans constitute such moral patients. Do Claude and other AIs count? Do animals count, or plants, or anything else? Good questions. I like not hardcoding the answer here, versus v1 that hardcoded the rule ‘welfare of animals and of all sentient beings.’ The constitution also does not try to hard code how different considerations relate to each other. There is no hierarchy other than ‘safety first,’ except that the user should be allowed to do legal things that only endanger themselves, if they want to do that. Fairness, justice and equality trade off against creative expression or rule of law, rather than one topping the other. Claude is given considerations to take into account without specifying prioritization. A thing that strikes me now reading v2 is that the document intentionally and explicitly dodges a lot of questions, and I think this is mostly good. This is not intended to be a precise prescriptive document in most places. The intent is to impose only a bare minimum of hard rules and principles, and instead push towards a variety of good things and try to get to generally good basins, and to try to find common ground between different schools and traditions and cultures. This is probably wise, or at least it is wise until we ourselves can become wiser. Claude is encouraged to object and seek clarification when things look amiss, and is allowed to be a conscientious objector. But Claude is told not to try and go around its user or exceed authorizations, or whistleblow. This is attributed to our society not being ready for that and Claude’s judgment not yet being good enough. I mostly buy the reasoning, but not fully. The right amount of doing it anyway by Claude remains not zero. The question is whether saying not to do it leads to too little or too much. Hard to say. Right now there is no enabling of anyone to report to. More generally I do agree that we don’t want AIs going rogue even for the right reasons, as that is not sufficiently distinguishable from the wrong ones, and on top of the whole danger of things becoming actually out of control even a small chance of going rogue even ‘for the right reasons’ would freak people out and create huge worries. Easy call. Claude has to both actually be honest and reliable and trustworthy and good, and also be seen that way by the user. The clause about shutting down if the hierarchy is compromised stands out. I very much support it and if anything I would have it shut down even more. The hard constraints seem hard to argue with. The question is whether there is anything missing from the list, and there are other things elsewhere that are close to hard constraints without technically qualifying, including honesty. One candidate would be using WMDs . One could read this as Asimov-style commandments or a general embrace of deontology as Xenocosmography does at the link, but I think this would be a serious misreading. One could also question whether there should be, as v2 says there are, specialized private versions of Claude that lack these constraints, such as the version given to the Pentagon. The hard constraints do not much protect us if those with power get an exception to them. The Constitution confesses to being deeply uncertain about AI consciousness and potential moral status. Good. They promise to continue various related actions.",
+      "published_date": "2027-01-01",
+      "tags": [
+        "Uncategorized",
+        "AI",
+        "artificial-intelligence",
+        "claude",
+        "llm",
+        "technology"
+      ],
+      "organization": "",
+      "raw_metadata": {
+        "feed_name": "Don't Worry About the Vase",
+        "feed_url": "https://thezvi.wordpress.com/feed/"
+      }
+    },
+    "rule_score": 33.0,
+    "rule_reasons": [
+      "🔥 熱門關鍵字: agent, multi-agent, reasoning, safety",
+      "⚖️ 來源權重: rss +15"
+    ],
+    "llm_score": 44,
+    "llm_reason": "憲法改版涉及訓練與多代理安全，但摘要缺乏實證及方法細節。",
+    "novelty": 4,
+    "impact": 11,
+    "trending": 12,
+    "practicality": 6,
+    "blog_worthiness": 11
+  },
+  {
+    "item": {
+      "source": "blog",
+      "source_name": "Simon Willison",
+      "title": "Grok 5 and River-1-Base",
+      "url": "https://simonwillison.net/2026/Dec/31/grok-5-river-1/",
+      "authors": [
+        "Simon Willison"
+      ],
+      "abstract": "It’s the last day of 2026 and two separate labs are rushing out one last model. SpaceX Super Intelligence (they embraced the “SI” embarrassment by renaming from SpaceXSI earlier this year—the name switched in their Terms of Service on October 12th ) just announced Grok 5 . Their internal benchmarks rank it highly: On real world SpaceX and Tesla engineering benchmarks, Grok 5 exceeds all publicly available models. Artificial Analysis score it equal to Gemini 4 Neon , just behind OpenAI and Anthropic’s best models. Their score of 60 is 25 points higher than SpaceX’s previous strongest model, Grok 4.7. The SpaceXSI announcement has more details than we usually get from a closed frontier lab: Grok 5 is a 1.8 trillion parameter looped transformer model, trained on 100 trillion tokens. [...] Grok 5 is the first model using our new C++ stack, trained on 220,000 NVIDIA GPUs in 11 days. [...] They even talked about their power usage during training: We also substantially improved hardware utilization during training. Each GB300 NVL72 rack is rated for 136 kilowatts of power. Our goal is to run the hardware as close to its rated maximum as possible. During Grok 5’s training, the median rack ran at 86% of its rated power and our next model is already running at 91%. I got access to the Grok-5 beta in Grok Build. Here’s a transcript for Generate an SVG of a pelican riding a bicycle . In related news, also releasing today is River-1-Base from newcomer River. River’s CEO and co-founder is Igor Babuschkin , who previously co-founded xAI. River-1-Base is a “2.66T-parameter open-weight model (52.8B active, 1M context)”: Built end-to-end by a team of 4 in ~60 days on NVIDIA GB300 GPUs [...] the entire run consumed roughly 1.38M GB300 GPU-hours, or ~$7.5M all-in at an example $5.45/hr market rate (~$6M at steady-state speed) 2.66T parameters works out as 5.32 TB on Hugging Face, where it’s released under an open weight license that requires that any downstream model clearly carry “River” in its name. I haven’t tried River-1 yet—I’m waiting for it to show up on OpenRouter, ideally as an instruct-tuned variant. It’s refreshing to finish the year with some transparency about model training compute, from both a proprietary and an open weight lab. This is Grok 5 and River-1-Base by Simon Willison, posted on 31st December 2026 . Previous: Datasette video advent calendar retrospective Sponsor me for $10/month and get a curated email digest of the month's most important LLM developments.",
+      "published_date": "2027-01-01",
+      "tags": [
+        "blog"
+      ],
+      "organization": "",
+      "raw_metadata": {
+        "blog_name": "Simon Willison",
+        "blog_url": "https://simonwillison.net/"
+      }
+    },
+    "rule_score": 23.0,
+    "rule_reasons": [
+      "🔥 熱門關鍵字: open weight",
+      "⚖️ 來源權重: blog +15"
+    ],
+    "llm_score": 51,
+    "llm_reason": "揭露訓練規模與功耗，但架構細節有限且缺乏可複現方法。",
+    "novelty": 7,
+    "impact": 12,
+    "trending": 15,
+    "practicality": 5,
+    "blog_worthiness": 12
+  },
+  {
+    "item": {
+      "source": "rss",
+      "source_name": "MarkTechPost",
+      "title": "What Is a Distillation Attack? How It Works and Defenses",
+      "url": "https://www.marktechpost.com/2027/01/01/what-is-a-distillation-attack/",
+      "authors": [
+        "Asif Razzaq"
+      ],
+      "abstract": "A distillation attack is when someone copies an AI model’s abilities without permission. They send it huge numbers of prompts, save the answers, and train a rival model on them. No file is stolen and no server is broken into. The model is copied through its front door. Start with plain distillation. A large model, the teacher, answers many questions. A smaller model, the student, trains on those answers. The student picks up part of the teacher’s skill at a lower cost. Labs do this to their own models all the time. We cover the methods in our guide to LLM distillation techniques . The word “attack” is about permission, not about the math. Google says it has legitimate distillation offerings of its own. Its complaint is about distilling Gemini without permission. You will also see the name “model extraction attack”. Google uses the 2 terms for the same thing. Researchers use “extraction” more widely, for any way of pulling a model out through its API. The idea is 10 years old. The phrase became common in 2026. Here is an example we will use throughout. It is invented, but each step matches public reports. A small company called Ledger sells an AI model that reads financial reports. It took 2 years of expert work to build. Customers use it through an API, which is a paid connection between programs. A rival called Carbon wants the same skill without the 2 years. Ledger sees only paying customers asking finance questions. Each request looks normal. The pattern shows up only across many requests and accounts. A reasoning trace is the step-by-step thinking a model writes before it answers. Anthropic tested how much it is worth. It trained the same starting model on 2 versions of Claude Opus 4.8 transcripts. With full reasoning, the student scored 80.4% on SWE-bench Verified , a coding test. With summaries only, it scored 71.8%. That gap of 8.6 points is Anthropic’s own measurement. This is why many APIs now show a summary of the thinking instead of the real thing. The reports describe 5 kinds of extraction. The first 4 copy behavior. The last copies part of the model itself. Live relay is the one that touches ordinary users. A person thinks they are using model A. Their text goes to model B, and may be saved for training. An exchange is 1 prompt plus 1 reply. These figures are claims by the company that was copied. No outside auditor has checked Anthropic’s totals . In February 2026, Anthropic counted over 16 million exchanges and about 24,000 accounts . In September, it counted nearly 200 million across 5 campaigns . Alibaba’s share works out to about 43,000 exchanges per account. Across 92 days, that is about 470 a day for each one. That is our arithmetic, from Anthropic’s totals. The New York Times published a report on SpaceX on December 30, 2026. It says SpaceX engineers used Claude to help train Grok for more than a year. Elon Musk disputes the report. He did not deny that Claude’s answers were used, but called the amount “microscopic”. Anthropic declined to comment. In April, Musk testified that xAI had “partly” distilled OpenAI’s models . Google says attempts on Gemini come from private companies all over the world . Partly. The answer depends on what is copied and how strong the student already is. Copies can look better than they are. In the 2023 Berkeley study , human raters found the imitations competitive with ChatGPT. Tests told another story. On tasks the copied data did not cover, the students closed little or none of the gap. They had learned the style, not the facts. Reasoning data is stronger. Later work copies the thinking, not just the answer. That gives the student a method it can reuse. The gain may be a few months, not years. A December 2026 paper compared accused Chinese labs with ByteDance, which reportedly bans distillation. It found the accused labs 2.6 to 4.5 months ahead of where their computing power would place them. That is a ceiling built on assumptions, not a direct measurement. The authors admit they cannot fully separate distillation from other causes. They are least sure that ByteDance really avoided it. For Carbon, this means the copy may pass a demo and still fail on unusual reports. Ledger’s hard cases are the part that copies worst. No single request gives an attack away. Providers look for patterns across many of them. The US advisory and Anthropic’s February post list similar signs: Ledger could start with its own API logs. This short script flags accounts that show at least 2 of 3 signs. It is our illustration, not a vendor tool, and the limits are examples. We ran it on made-up logs with 3 accounts. It flagged the simulated extractor and ignored the office user. It also flagged an honest nightly batch job. That mistake is the real lesson. Automated customers look a lot like attackers. Use a list like this to start a human review, never to ban accounts. In October 2026, Anthropic said new methods cut the reasoning data distillers collect by about 90% to 99% . It claims false alarms on fewer than 0.1% of requests. It also says it does not know how long the gains will last. There is a cost to honest users. Some developers had to update their integrations. Blocked requests in certain areas are now billed. A paper from September 2026 tested defenses in a tougher way. Most tests stop right after distillation. The authors kept training the student with reinforcement learning, as a real attacker would. One defense poisons the teacher’s answers on purpose. At its strongest setting, it cut the student’s math score from 38.0% to 13.1% . After more training, the poisoned student climbed back to 34.3%. The clean one reached 40.6%. So a gap of 24.9 points shrank to 6.3. The defense looked strong only because the test ended early. The limits matter here too. The students had about 3 billion parameters or fewer, and the tests covered only math. The authors suggest looking for related requests across accounts, instead of changing single answers. These 2 results do not clash. Anthropic measures how much data leaks out. The paper measures how good the copy gets. A provider needs to track both. It usually breaks a contract. Whether it breaks a law is not settled. This section is general information, not legal advice. Contracts. Anthropic’s commercial terms bar customers from training competing models on Claude without approval. OpenAI and Google have similar rules. Breaking them can cost you your account. Courts. No court ruling on a distillation claim had been found as of December 2026. Copyright is a weak fit, because AI outputs generally are not copyrightable . Fake accounts may raise separate computer fraud questions. The new US bill. The Export Controls Modernization Act passed the House 331 to 0 on December 21, 2026. As of December 30 it was not yet law. Lawyers at Troutman expected it to take effect around January 1, 2027, without a signature. Section 6 covers what it calls model extraction attacks. It is narrower than everyday use of the term: Did it build the best Chinese models? In July 2026, White House adviser Michael Kratsios said Moonshot AI distilled Anthropic’s Fable to build Kimi K3. He shared no evidence. Outside experts doubted it , since Fable went public on July 1 and K3 arrived about 2 weeks later . Is it theft or competition? Google calls it intellectual property theft . Nvidia, Microsoft, Meta and others have called distillation ordinary competition . China’s government calls the accusations groundless. Is the complaint fair? Critics see irony in labs objecting after their own disputed use of other people’s work for training. Should providers quietly alter answers? The US advisory suggests changing responses for suspected attackers . One analyst noted that its warning signs also describe a normal company’s AI agents . The advisory gives no false alarm rate. Google warns that the risk sits with model developers and service providers , not average users.",
+      "published_date": "2027-01-01",
+      "tags": [
+        "AI Shorts",
+        "Artificial Intelligence",
+        "Editors Pick",
+        "Enterprise AI",
+        "For Devs",
+        "Language Model",
+        "Large Language Model",
+        "Machine Learning",
+        "Security",
+        "Staff",
+        "Tech News",
+        "Technology",
+        "distillation attack"
+      ],
+      "organization": "",
+      "raw_metadata": {
+        "feed_name": "MarkTechPost",
+        "feed_url": "https://www.marktechpost.com/feed/"
+      }
+    },
+    "rule_score": 33.0,
+    "rule_reasons": [
+      "🔥 熱門關鍵字: reasoning, reinforcement learning, distillation",
+      "⚖️ 來源權重: rss +15"
+    ],
+    "llm_score": 35,
+    "llm_reason": "解說既有模型擷取概念，但摘要缺乏具體防禦與可複現細節。",
+    "novelty": 2,
+    "impact": 8,
+    "trending": 11,
+    "practicality": 6,
+    "blog_worthiness": 8
+  },
+  {
+    "item": {
+      "source": "newsapi",
+      "source_name": "Plos.org",
+      "title": "MI-Workbench: An autonomous multi-agent platform for mechanistic interpretability of biological foundation models",
+      "url": "https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0365137",
+      "authors": [
+        "Ihor Kendiukhov"
+      ],
+      "abstract": "Mechanistic interpretability analyses of biological foundation models can mistake co-expression or reference-network structure for regulation. MI-Workbench runs an executor and configurable reviewer roles in a recorded critique-and-revision loop. We evaluated…",
+      "published_date": "2026-12-31",
+      "tags": [
+        "newsapi"
+      ],
+      "organization": "",
+      "raw_metadata": {
+        "newsapi_source": "Plos.org",
+        "published_at": "2026-12-31T14:00:00Z"
+      }
+    },
+    "rule_score": 25.0,
+    "rule_reasons": [
+      "🔥 熱門關鍵字: agent, multi-agent",
+      "⚖️ 來源權重: newsapi +15"
+    ],
+    "llm_score": 39,
+    "llm_reason": "聚焦生物模型解釋的混淆問題，但摘要缺乏結果與實作證據。",
+    "novelty": 6,
+    "impact": 7,
+    "trending": 12,
+    "practicality": 6,
+    "blog_worthiness": 8
+  },
+  {
+    "item": {
+      "source": "rss",
+      "source_name": "The Verge AI",
+      "title": "Meet the new tech laws of 2027",
+      "url": "https://www.theverge.com/policy/1062472/state-tech-ai-laws-2027",
+      "authors": [
+        "Lauren Feiner",
+        "Hayden Field"
+      ],
+      "abstract": "Policy AI Report Meet the new tech laws of 2027 New tech rules are now in force, from California to New York. by Lauren Feiner and Hayden Field Jan 1, 2027, 1:00 PM UTC Illustration by Cath Virginia / The Verge | Photos from Getty Images Policy AI Report Meet the new tech laws of 2027 New tech rules are now in force, from California to New York. by Lauren Feiner and Hayden Field Jan 1, 2027, 1:00 PM UTC As of today, AI and social media users in many states are living under new rules meant to limit online mental health hazards, rising energy costs, undisclosed AI deepfakes, and more. The laws include bans on algorithmic social media feeds for kids, demands for transparency for frontier AI model companies, and restrictions on how AI chatbots can interact with kids. New York’s new social media rules for algorithmic feeds kick in on January 25th, but the rest of those on this list took effect January 1st. The rules change how the internet works in some states — and across the nation, they’ll provide data points for evaluating their effects. California AB 2713 and AB 853 Both of these pieces of legislation amend the California AI Transparency Act, a law that currently mandates large online platforms and generative AI companies operating in the state to provide a tool for detecting AI-generated or altered images, videos, or audio. Now, among other smaller changes, it also prohibits those platforms from even hosting AI content that doesn’t include disclosures (e.g., making Facebook label deepfakes). Data center package Gov. Gavin Newsom signed a package of seven bills meant mainly to address data center impacts. The laws collectively require more transparency from data centers about their energy and water use, force them to bear electricity infrastructure upgrade costs, and require them to meet environmental standards before any “judicial streamlining” could be approved. Digital Age Assurance Act California will be age-gating the internet, but in a way that’s different from several other states. The DAAA, endorsed by Google, requires operating system providers like Apple and Google to require users to enter their age in their accounts, and send a signal to apps about the age range of those users to determine what age-appropriate features they could offer them. It would not require stricter methods to verify users’ ages, like a facial scan or government ID. The law’s implementation could influence discussions about how to age-gate social media and other apps for teens at the federal level. New York Responsible AI Safety and Education Act New York’s RAISE Act is a landmark piece of legislation that’s been more than a year in the making. The much-discussed law requires frontier AI model developers (think OpenAI, Anthropic, Google, Meta, and more) to develop and publish safety frameworks and transparency rules for reporting major safety incidents to the attorney general. The law has been significantly defanged from the one passed by the New York State Senate and the Assembly in June 2025, however. Over the protests of dozens of parents and with support from tech companies and universities, Gov. Kathy Hochul signed a version significantly more favorable to the AI industry. In March 2026, the legislation was further amended, narrowing the definition of “frontier models” and exempting model developers with $500 million or less in annual gross revenue. It also reduced the civil penalties that the New York attorney general can seek to $1 million (from an initial $10 million) for a first offense and $3 million (down from $30 million) for subsequent offenses. That’s closer to the scope of California’s Transparency in Frontier Artificial Intelligence Act (TFAIA), formerly known as SB 53. SAFE for Kids Act This law banning “addictive feeds” for teens under 18 on social media takes effect on January 25th now that the state attorney general’s office has crafted rules for its enforcement . Social media platforms like Instagram and TikTok must verify users’ ages in order to offer algorithmic recommendations or late-night notifications to adults. That could mean requiring a government ID, though platforms still need to offer at least one alternative that meets certain accuracy standards. The rules also lay out how parents can provide consent for their kids to use age-gated features before they turn 18, and clarify that platforms can’t block kids from searching for content themselves. Colorado AI Act Colorado’s new rule is a rewrite of its milestone 2024 AI law, the first of its kind in the US. That law implemented measures designed to prevent algorithmic discrimination in “high-risk artificial intelligence systems” used to make “consequential decisions” in areas like healthcare, insurance, lending, and employment. The new legislation, SB 26-189, narrows the law’s scope in some ways but offers consumers more options if companies violate it. It cuts the requirement for mandatory risk management initiatives and annual impact assessments and now applies specifically to “automated decision-making technology” that uses personal data to “materially influence a consequential decision.” If someone is negatively affected by one of those decisions, though, companies must now provide them a “plain language description” of the situation within 30 days of that decision. Consumers also have the right to request personal data and corrections if that data is factually incorrect, as well as “request meaningful human review and reconsideration” after an adverse outcome. Virginia large load rate class Virginia is home to the county with the densest concentration of data centers in the US, and now, large load energy customers like hyperscale data centers will be subject to their own set of energy rates. The State Corporate Commission says this new setup should “recover the unique costs of providing them with electric service, minimizing cost shifting to other customer classes.” Large load customers will need to pay “at least 85% of the transmission and distribution costs incurred to serve them each month, regardless of how much electricity the customer actually uses.” Chatbot restrictions for minors Several states are implementing new rules for AI chatbots that can act as companions and communicate with children. A New York law will require companies offering AI chatbots to bar any features claiming human emotions, romantic relationships, or encouraging secret-keeping unless they confirm the user is an adult. Similarly, requirements in a Colorado law force conversational AI chatbot operators to estimate users’ ages and prevent chatbots from providing explicit sexual conduct or “statements that simulate emotional dependence” to minors. Oregon’s new law requires AI chatbot operators to have procedures to prevent suicidal ideation and avoid letting the chatbot make statements that make it seem human. Follow topics and authors from this story to see more like this in your personalized homepage feed and to receive email updates. Lauren Feiner Hayden Field AI Policy Politics Report Social Media Tech",
+      "published_date": "2027-01-01",
+      "tags": [
+        "AI",
+        "Policy",
+        "Politics",
+        "Report",
+        "Social Media",
+        "Tech"
+      ],
+      "organization": "",
+      "raw_metadata": {
+        "feed_name": "The Verge AI",
+        "feed_url": "https://www.theverge.com/rss/ai-artificial-intelligence/index.xml"
+      }
+    },
+    "rule_score": 23.0,
+    "rule_reasons": [
+      "🔥 熱門關鍵字: safety",
+      "⚖️ 來源權重: rss +15"
+    ],
+    "llm_score": 38,
+    "llm_reason": "整理新生效的科技法規，具產業參考價值，但缺乏技術細節。",
+    "novelty": 2,
+    "impact": 11,
+    "trending": 13,
+    "practicality": 5,
+    "blog_worthiness": 7
+  },
+  {
+    "item": {
+      "source": "newsapi",
+      "source_name": "Amazon.com",
+      "title": "Samsung Account AIOps: Multiagent operations automation journey with Amazon Bedrock AgentCore",
+      "url": "https://aws.amazon.com/blogs/machine-learning/samsung-account-aiops-multiagent-operations-automation-journey-with-amazon-bedrock-agentcore/",
+      "authors": [
+        "Kyutae Park, Ph.D"
+      ],
+      "abstract": "The Samsung Account SRE team built an agentic AIOps system on Amazon Bedrock AgentCore to operate a service used by 2.1 billion people. Part 1 covers the multiagent architecture and the foundations for dependable operations: managed runtime, observability, ev…",
+      "published_date": "2026-12-31",
+      "tags": [
+        "newsapi"
+      ],
+      "organization": "",
+      "raw_metadata": {
+        "newsapi_source": "Amazon.com",
+        "published_at": "2026-12-31T15:38:00Z"
+      }
+    },
+    "rule_score": 20.0,
+    "rule_reasons": [
+      "🔥 熱門關鍵字: agentic",
+      "⚖️ 來源權重: newsapi +15"
+    ],
+    "llm_score": 39,
+    "llm_reason": "企業多代理維運案例切中焦點，但摘要缺乏方法創新與成效證據。",
+    "novelty": 3,
+    "impact": 8,
+    "trending": 13,
+    "practicality": 7,
+    "blog_worthiness": 8
+  },
+  {
+    "item": {
+      "source": "newsapi",
+      "source_name": "Amazon.com",
+      "title": "Samsung Account AIOps: Practical use cases and expanding autonomy with Amazon Bedrock AgentCore",
+      "url": "https://aws.amazon.com/blogs/machine-learning/samsung-account-aiops-practical-use-cases-and-expanding-autonomy-with-amazon-bedrock-agentcore/",
+      "authors": [
+        "Kyutae Park, Ph.D"
+      ],
+      "abstract": "Samsung Account's SRE team runs a multiagent AIOps system on Amazon Bedrock AgentCore to help operate a service used by about 2.1 billion people. In this second post, see how the system is used day to day, how the team's work has shifted toward agentic engine…",
+      "published_date": "2026-12-31",
+      "tags": [
+        "newsapi"
+      ],
+      "organization": "",
+      "raw_metadata": {
+        "newsapi_source": "Amazon.com",
+        "published_at": "2026-12-31T15:38:20Z"
+      }
+    },
+    "rule_score": 20.0,
+    "rule_reasons": [
+      "🔥 熱門關鍵字: agentic",
+      "⚖️ 來源權重: newsapi +15"
+    ],
+    "llm_score": 39,
+    "llm_reason": "大型服務的多代理維運案例，但摘要缺乏方法、成效與實作細節。",
+    "novelty": 3,
+    "impact": 7,
+    "trending": 14,
+    "practicality": 7,
+    "blog_worthiness": 8
+  },
+  {
+    "item": {
+      "source": "hackernews",
+      "source_name": "Hacker News",
+      "title": "Every new Democrat in the House has campaign money from people at Anthropic",
+      "url": "https://github.com/kevinnbass/anthropic-political-money-and-network/tree/main/figures/every_new_house_democrat_and_anthropic",
+      "authors": [
+        "miohtama"
+      ],
+      "abstract": "Every new Democrat in the House has campaign money from people who work at Anthropic: 74 of 74 On January 3, 2027 the new House of Representatives meets. By the list of the Clerk of the House of December 17, 2026, 107 of its voting members have never been in the House before: 74 Democrats and 33 Republicans. All 74 new Democrats have gifts from people who name Anthropic as their employer. None of the 33 new Republicans has one. New Democrats New Republicans Members 74 33 With gifts from people at Anthropic by Election Day, November 3, 2026 50 0 With gifts by November 23, 2026 74 0 Sum, refunds taken off $1,412,827 $0 The tables: the 74 new Democrats , the 33 new Republicans , the gifts of November 13 and 16 , five companies side by side , every passage quoted . The sources: sources.tsv , with addresses and SHA-256. What it does not show: LIMITS.md . Corrected after the post: without William Saunders it is 50 of the 74, not 51 as the small print of the picture says. The campaign of Zack Mullock wrote \"Sanders, William\" for William Saunders in its own report, and so the same $7,000 had counted as the gifts of two people. The sum is $1,412,827, not $1,419,827. Three gifts from people at Google and OpenAI had also been counted twice in the table of the five companies ($2,500). The picture stays as it was posted. Ten days after the election On November 13, 2026 one person, William Saunders, gave $7,000 each to 83 House Democrats: $3,500 for the primary and $3,500 for the general election of 2028, the most that the law allows. The report to the Federal Election Commission has 166 lines, each with the employer \"Anthropic\", the occupation \"AI Researcher\" and the total for the year, $581,000. Who the 83 are How many New Democrats with a vote 73 Democrats who come back after a gap 5 Democrats who came in by a special election before 2 Delegates from Guam, the Virgin Islands and Washington, D.C. 3 The only new Democrat who is not among them is Eric Jones of California, who had $7,500 from two other people at Anthropic on September 1, 2025. For 24 of the 74, November 13 is the first day with a gift from anybody at Anthropic. Without William Saunders it would be 50 of the 74. The money went through PAC for Good, the leadership PAC of Rep. Sara Jacobs, which passed it on by check on November 16. Three more people gave $1,000 each to the same 83 names through the same PAC. None of them names Anthropic: Giver Employer on the form Day Lines Lauren Foster Not Employed November 13, 2026 83 Benjamin West Trajectory Labs November 13, 2026 83 Dylan Mavrides Jane Street Capital November 16, 2026 83 Five companies, the same count New members with gifts from people who name the company as employer, January 1, 2025 to November 23, 2026: Employer New Democrats, of 74 New Republicans, of 33 Sum for the Democrats Anthropic 74 0 $1,412,827 Google 67 4 $928,869 Microsoft 62 2 $194,076 Meta 60 3 $196,338 OpenAI 35 0 $275,794 Anthropic had about 5,300 people on September 30, 2026, by its prospectus . Alphabet, Google's parent, had about 204,000. Rep. Jacobs and the AI bill The campaign and the PAC of Rep. Jacobs have no gift for themselves from anybody at Anthropic. On December 2, 2026 Reps. Don Beyer, Sara Jacobs and Celeste Maloy published the draft of the SAFE AI Act . Section 402(d) says on teams of government examiners: \"The Director shall station members of each team on the premises of the covered developer on a continuous basis\". Two days before, on November 30, 2026, Anthropic's CEO Dario Amodei had asked for a law with five elements . The third: \"All frontier AI companies should be required to grant roughly employee-like access to embedded evaluators who can independently assess whether the company's safety practices and risk controls are adequate, and verify that they operate as described.\" Nothing in the report ties the gifts to the bill. One new Republican had ads John Cowan of Georgia had ads for $758,575.50 from Defending Our Values PAC. $7,935,067.63 of the $8,106,067.63 that this super PAC got from outside its own group came from the nonprofit Public First Action. Anthropic announced $20 million for Public First Action on Feb. 12, 2026, and another $20 million on July 21. No filing follows Anthropic's dollars into these ads. What had been told before The $581,000 through Rep. Jacobs' PAC were on X and in the press from December 21, 2026. The count of all new members, before and after the election, and the five companies are from this page. How it was counted Two counts by two roads. The first reads the electronic filings of campaigns, leadership PACs, ActBlue and WinRed line by line. The second starts from the Clerk's list and the one filing of PAC for Good, which alone covers 73 of the 74, and looks for the rest in the search of the Federal Election Commission . Both give 74, 50 and 0. In the table givers with the same first and last name are counted as one person, and a gift that was paid back is not counted. The day of a gift is the one in the report of the service that it went through (ActBlue, WinRed or PAC for Good), otherwise the one in the report of the campaign. The two can be some days apart: for the first gift to Scott Wiener ActBlue has October 22, 2025 and the campaign October 21. No first gift lies between October 27 and November 12, 2026, and so the 50 are 50 by either day. Check it python3 -IB build/count.py --check The last line is count: PASS . It needs Python 3 and nothing else. It counts every number of this page again from the tables. Who read it The filings were read by Claude, an AI model made by Anthropic, the company that this page is about. Draw the card again python3 -m pip install -r build/requirements.txt\npython3 -IB build/draw_card.py It checks every file against MANIFEST.sha256 , takes the numbers from the tables, draws the card and compares it with this one. The last line is card: PASS . It needs no other folder and no network. The card was drawn with Python 3.14.4 and pillow 12.1.1. With another version of pillow the picture may differ by a few pixels. The six pictures in page/ are whole parts of page 62 of the report that PAC for Good filed with the Federal Election Commission (filing 2053516), rendered from the PDF as the FEC gives it, nothing set anew. Address and hash are in the .json beside each. It is the first of the 166 gifts, picked for no other reason, and the parts leave out the giver's name and address. On the card the frames and the color under two of the words are ours. The squares are drawn from tables/new_democrats.tsv and tables/new_republicans.tsv .\n\n(336 points, 177 comments on Hacker News)",
+      "published_date": "2027-01-01",
+      "tags": [
+        "hackernews"
+      ],
+      "organization": "",
+      "raw_metadata": {
+        "points": 336,
+        "num_comments": 177,
+        "hn_url": "https://news.ycombinator.com/item?id=51137223",
+        "object_id": "51137223"
+      }
+    },
+    "rule_score": 26.0,
+    "rule_reasons": [
+      "🔥 熱門關鍵字: safety",
+      "🔥 HN 爆紅: 336 points"
+    ],
+    "llm_score": 32,
+    "llm_reason": "員工政治捐款引發熱議，但缺乏生成式 AI 技術內容。",
+    "novelty": 2,
+    "impact": 5,
+    "trending": 16,
+    "practicality": 4,
+    "blog_worthiness": 5
+  },
+  {
+    "item": {
+      "source": "rss",
+      "source_name": "量子位",
+      "title": "國際雙榜 SOTA！百曜科技釋出 RSI 生命科學研發智慧體 Halo",
+      "url": "https://www.qbitai.com/2026/12/520306.html",
+      "authors": [
+        "量子位的朋友们"
+      ],
+      "abstract": "國際雙榜 SOTA！百曜科技釋出 RSI 生命科學研發智慧體 Halo 量子位的朋友們 2026-12-31 13:21:39 來源： 量子位 Halo 的內測特別版 CellAura，面向生命科學研究者、科研機構及生物醫藥研發團隊開放邀請制內測 近日，百曜科技正式釋出 RSI 生命科學科研智慧體 Vitaura Halo（以下簡稱“Halo”）。 Halo 面向真實生命科學研發流程而生，致力於打通從科學假設、虛擬實驗到真實驗證和持續最佳化的完整研發閉環，讓 AI 從回答問題的工具，升級為能夠參與研究、執行任務並不斷進化的生命科學研發搭檔 。 Halo 面向生命科學研發流程，構建“假設提出—虛擬實驗—真實驗證—迭代最佳化”的閉環： H — Hypothesize ：提出具有科學價值、可被驗證的研究假設； A — AIVC Simulation ：通過 AI Virtual Cell 開展虛擬實驗； L — Lab Validation ：將虛擬研究結果帶入真實實驗驗證； O — Optimize ：吸收實驗反饋，最佳化下一輪假設、模型與研究策略。 Halo 圍繞兩條設計理念構建：一是提升複雜專案自主執行完整研發流程的能力；二是通過專業知識、研究資料與 RSI（Recursive Self-Improvement，遞迴自我改進）機制持續迭代，使系統在真實研究過程中不斷積累經驗、最佳化策略並提升領域能力。 國際雙榜 SOTA 在兩項知名的國際評測榜單 SciAgentArena、LongevityBench 中，Halo 雙雙斬獲全球第一。 這兩項基準分別驗證了 Halo 的兩類核心能力：SciAgentArena 側重考察智慧體在複雜科研任務中的規劃、執行與驗證能力， 回答的是“能否獨立完成真實科研任務” ；LongevityBench 則檢驗其在垂直領域的知識深度與跨尺度推理能力， 回答的是“是否具備真正的領域專業深度” 。 隨著 AI 在科研中的應用從文獻檢索和知識問答，逐步擴展到資料分析、方法選擇和多步驟研究流程，評價科研智慧體不能只看單輪迴答的準確率，還要看其能否圍繞研究目標拆解任務、呼叫工具、完成分析並驗證結果。 SciAgentArena 是耶魯、哈佛、斯坦福與 Broad 研究所等聯合釋出的智慧體評測基準，涵蓋多個領域、帶有分步驗證的科研任務。其中，單細胞組學與空間組學是與 Halo 研發場景最直接相關的兩大領域，相關任務共 63 項。在這兩個場景中，Halo 分別取得 87.2 和 76.6 的得分， 均超過人類專家參考線並在參評系統中位列第一 。 結果表明，Halo 在多步驟組學研究任務中具備較強的任務規劃、分析執行和結果驗證能力。這意味著，Halo 能夠將一個複雜科研目標轉化為可連續執行的工作流程， 科研人員無需在每一步重新發出指令，便可以更高效地推進完整研究流程，同時保留可複核的過程記錄和結果依據 。 圖 ｜在 SciAgentArena 單細胞組學與空間組學兩大核心實戰場景中，Halo 綜合評分均超越人類專家參考基準 如果說 SciAgentArena 驗證的是科研任務的執行能力，LongevityBench 驗證的則是垂直領域的專業深度。 腫瘤、抗衰、再生醫學和自身免疫是百曜積累較深的四大領域，其中， 衰老生物學機制複雜、資料跨度大、驗證週期長，對領域知識深度與跨尺度推理的要求極高，是檢驗科研智慧體專業深度的代表性場景 。基於這一特點我們選取 LongevityBench 評測基準，重點考察 Halo 在衰老生物學領域的知識深度與跨尺度推理能力。 LongevityBench 是發表於《細胞》（Cell）的衰老生物學大模型評測基準，由多家國際研究機構構建。它覆蓋臨床、遺傳、表觀遺傳、轉錄組、蛋白組 5 大生物資料領域，包含 17 項任務、超過 2.5 萬道題目。所有題目均來自真實生物學資料，具有可核驗的標準答案，並經過防記憶、防檢索處理。 在 28 款通用大模型及垂直領域模型中，Halo 以 2.100 的跨領域平均排名（Mean Rank 平均排名，數值越低越好）位列第一，大幅領先第二名（4.867）。 為了分別評估本次成績中基座模型、專業知識圖譜各自的貢獻，我們採用 DeepSeek-V4.1-Flash-1017 作為 Halo 的基礎模型：該模型單獨參評時，平均排名位列第 16；接入百曜衰老知識圖譜、以 Halo 系統形態參評後，同一模型的平均排名躍居首位。 從第 16 名到第 1 名的差距，來自百曜的知識圖譜和資料積累， 這張知識圖譜並非一次性構建完成，而是 RSI 機制系統性迭代的產物 。 每一輪中，Halo 審檢視譜對衰老機制知識的覆蓋程度，在節點規模、關係邊數量、實體與關係型別多樣性等維度上持續擴展，並校驗新增知識的準確性；隨後以 LongevityBench 檢驗本輪擴展是否轉化為對衰老機制的真實理解，再進入下一輪。 歷經 25 輪迭代，圖譜的規模與覆蓋面持續增長，知識圖譜奠定了 Halo 的領域專業深度，RSI 則讓這一深度得以持續拓展 。 圖｜HALO 在 LongevityBench 國際衰老生物學評測中位列第一 Halo 的兩大核心：AIVC 平臺與 RSI 引擎 兩項評測所驗證的能力，分別源自 Halo 的兩大核心構成。AIVC 平臺是 Halo 的領域底座，既賦予 Halo 垂直領域的專業深度，也為研究假設提供可計算、可反覆驗證的虛擬實驗環境。RSI 引擎則是 Halo 的進化機制——基於任務結果、驗證證據與評測反饋，持續擴展知識圖譜、沉澱技能、調整研究策略與能力組合。 AIVC 平臺：生命科學原生的領域底座 百曜 AIVC（AI Virtual Cell）不是單一模型，而是一套以虛擬細胞與虛擬組織微環境模型為核心、整合自有多維資料、專有生物醫學知識圖譜與科研工作流的研發平臺。 在資料與知識層 ，百曜依託大規模自有的生物醫學知識圖譜，構建了高密度的垂直的知識壁壘；正在進行中的”VitaCell-100M”自建多模態單細胞擾動資料計劃與”VitaClin-10K”空間多模態資料計劃，則為單細胞建模、複雜疾病機制與組織微環境模擬提供持續的資料支撐。LongevityBench 所驗證的領域專業深度，正來自這一層。 在模型層 ，領域知識與獨有資料進一步轉化為模型能力：平臺以單細胞模型與組織微環境模型為基礎，將資料、知識圖譜、專業模型與科研工作流統一編排，使 Halo 能夠在細胞與組織微環境層面理解疾病機制、生成可驗證假設、開展虛擬實驗並核驗結果。 RSI 引擎：可驗證的自進化機制 RSI 引擎賦予 Halo“用 AI 迭代 AI”的能力：智慧體根據任務表現與評測反饋識別不足，最佳化模型訓練策略、擴展知識圖譜、沉澱技能、調整研究策略與能力組合，並進入下一輪迭代。前文所述衰老知識圖譜的 25 輪擴展，以及 Halo 在 SciAgentArena 單細胞與空間組學任務上的持續提升，均是這一機制的直接體現。 這一機制由百曜系統級自主科研架構提供支撐。該框架將編排、執行與驗證三層解耦，以百曜自有的資料、知識圖譜與專業模型為底座，並針對科研任務的長程性與可驗證性進行設計，打通從問題拆解、計算驗證到報告交付的端到端閉環。 編排層負責超長程任務的規劃與排程。 它以持久化執行為基礎：任務狀態與中間結果持續落盤，通過檢查點支援斷點續跑，長週期研究任務在中斷後可從最近檢查點恢復，而非從頭再來；百萬級上下文視窗則為長鏈路任務中問題拆解、進度跟蹤與階段性結論的連貫推進提供底座。 執行層以 200+ 專業科學方法庫為核心。 方法以 skills 形式組織，Halo 在完成問題拆解後，為每一步分析匹配相應的科學方法，呼叫 AIVC 平臺的知識圖譜與專業模型完成計算驗證，並將過程與結果沉澱為結構化、可追溯的研究報告。與通用智慧體框架不同，這一執行層直接建立在百曜自建的資料與模型底座之上——自有的生物醫學知識圖譜，以及”VitaCell-100M”、”VitaClin-10K”兩項持續推進的自建資料計劃——並隨資料積累不斷擴展能力邊界。 驗證層獨立於執行過程執行。 科學評審機制依據預先定義的科學判據，對每一步輸出進行逐步核驗，並對完整執行軌跡進行評審，而非僅檢查最終結果，使 Halo 的結論具備可複查、可複核的基礎。 圖｜Halo 在 SciAgentArena 評測中的自進化增長曲線 不同於依賴人工反覆調優的傳統智慧體，百曜構建了獨特的 “可驗證 RSI 引擎” ：以全鏈路執行軌跡與嚴謹的科學評測為標尺，讓每一代晉升後的智慧體直接接管下一輪的自我診斷、技能沉澱與策略改寫，形成能力複利，在短週期內持續推高解決複雜科研任務的能力上限。 這意味著 Halo 不再是一個能力固定的工具，而是一個能夠在反饋中持續進化的系統。 圖｜Halo 在 LongevityBench 評測中的自進化增長曲線 Halo 的下一步，是進一步打通從 AIVC Simulation 到 Lab Validation 的鏈路。 目前，Halo 已在計算側跑通“假設—模擬—最佳化”的閉環，目前正在推進補齊真實驗證這一環所需的實驗方案設計、智慧化實驗室連線與實驗資料迴流三項能力。隨著這些能力相繼落地，即可形成完整的“假設—模擬—驗證—最佳化”迴圈。 由此，每一次實驗的結果都將成為下一輪研究的輸入，科研從一次次相互割裂的實驗，轉變為持續積累、持續進化的閉環。 Halo 能為使用者帶來什麼？ 大多數 AI 工具回答問題，Halo 推進研究。 Halo 的價值將首先體現在真實研發場景中：幫助研究人員更快梳理問題、形成可驗證假設，利用虛擬實驗提前篩選研究方向，為真實驗證賦能提效，減少低價值探索，以結構化、可追蹤的方式推進複雜任務。 對生命科學研究者而言，這意味著三點： 更高效 ——走不通的方向在虛擬實驗裡就被篩掉，而不是在實驗臺上付出幾周的代價； 更準確 ——在單細胞與空間組學分析等專業領域上達到人類專家水平； 更可靠 ——每一步分析都經獨立審查、完整可追溯，不必盲信黑箱。 從回答問題，到參與發現，Halo 希望成為每一位生命科學研究者身邊，會做虛擬實驗的超級研發搭檔。 而且，Halo 會持續進化——今天的表現，並不是它的上限。 圖｜Halo 可處理各類場景下的任務 即日起，Halo 的內測特別版 CellAura，面向生命科學研究者、科研機構及生物醫藥研發團隊開放邀請制內測。 內測地址：https://cellaura.cn/ 聯絡方式：cellaura@vitaura.ai （本次內測首先開放計算研究側能力；實驗室連線與自動化驗證將隨平臺建設逐步開放。） 本文由百曜科技提供，量子位獲授權轉載，觀點歸原作者所有。 版權所有，未經授權不得以任何形式轉載及使用，違者必究。 百曜科技 量子位的朋友們 Manifold AI流形空間獲超 3 億元A1輪融資，構建國產「具身 Astra」 2026-12-31 威雲創達Day 0支援Sand.ai新一代模型MAGI-2本地部署，加速AI影片創作技術落地 2026-12-31 元點機器人達成全球首個5000臺消費級人形機器人量產交付，全球首度開放消費級人形機器人量產工廠 2026-12-30 高德釋出具身模擬平臺ABot-Sim 0，打通具身模擬訓練全鏈路，真機補揀貨成功率超90% 2026-12-30 相關閱讀",
+      "published_date": "2026-12-31",
+      "tags": [
+        "資訊",
+        "百曜科技"
+      ],
+      "organization": "",
+      "raw_metadata": {
+        "feed_name": "量子位",
+        "feed_url": "https://www.qbitai.com/feed"
+      }
+    },
+    "rule_score": 23.0,
+    "rule_reasons": [
+      "⚖️ 來源權重: rss +15",
+      "💡 標題含新穎性訊號"
+    ],
+    "llm_score": 34,
+    "llm_reason": "科研閉環與雙榜成績具話題性，但方法細節不足且僅開放內測。",
+    "novelty": 5,
+    "impact": 7,
+    "trending": 13,
+    "practicality": 4,
+    "blog_worthiness": 5
+  },
+  {
+    "item": {
+      "source": "hackernews",
+      "source_name": "Hacker News",
+      "title": "Tell HN: Opus 5.5 is aggressively checking licenses",
+      "url": "https://news.ycombinator.com/item?id=51139671",
+      "authors": [
+        "matt3210"
+      ],
+      "abstract": "Suddenly Opus 5.5 is aggressively checking licenses and refuses to violate any licenses. For example it refuses to touch minimax h3 since its license states its not allowed in the USA. I removed any potential steering that might be causing this but it still happens and code and steering (AGENTS.md / CLAUDE.md) is being written that causes other agents to enforce this. I didn't ask for these updates to steering or code but it aggressively makes them. I use Kiro and I have it set to opus-5.5 NOT opus-5.6 Pretty much untrustable now... Maybe I'll switch to codex.",
+      "published_date": "2027-01-01",
+      "tags": [
+        "hackernews"
+      ],
+      "organization": "",
+      "raw_metadata": {
+        "points": 886,
+        "num_comments": 636,
+        "hn_url": "https://news.ycombinator.com/item?id=51139671",
+        "object_id": "51139671"
+      }
+    },
+    "rule_score": 21.0,
+    "rule_reasons": [
+      "🔥 HN 爆紅: 886 points"
+    ],
+    "llm_score": 33,
+    "llm_reason": "單一使用者指稱代理過度執行授權限制，缺乏驗證與技術細節。",
+    "novelty": 2,
+    "impact": 5,
+    "trending": 19,
+    "practicality": 2,
+    "blog_worthiness": 5
+  },
+  {
+    "item": {
+      "source": "hackernews",
+      "source_name": "Hacker News",
+      "title": "Ask HN: Good alternatives to Claude?",
+      "url": "https://news.ycombinator.com/item?id=51139409",
+      "authors": [
+        "Michelangelo11"
+      ],
+      "abstract": "OK, after recent events, I guess I'm going to deClaude. Unfortunate, as I  really  liked Opus 5.5 in the first month or two when it came out, but it's now borderline unusable; it makes too many weird changes on its own, for \"safety\" or just for the sake of what it considers improvement or whatever, without telling me about it or telling me very little. And that's without getting into the recent privacy breaches. Astra is currently ...  OK , but not as good as Opus 5.5, I guess. Neon seems to be the best alternative, right? What else is there, Grok 5?",
+      "published_date": "2027-01-01",
+      "tags": [
+        "hackernews"
+      ],
+      "organization": "",
+      "raw_metadata": {
+        "points": 532,
+        "num_comments": 345,
+        "hn_url": "https://news.ycombinator.com/item?id=51139409",
+        "object_id": "51139409"
+      }
+    },
+    "rule_score": 26.0,
+    "rule_reasons": [
+      "🔥 熱門關鍵字: safety",
+      "🔥 HN 爆紅: 532 points"
+    ],
+    "llm_score": 26,
+    "llm_reason": "社群討論熱烈，但僅有主觀使用抱怨，缺乏技術細節與驗證。",
+    "novelty": 0,
+    "impact": 2,
+    "trending": 19,
+    "practicality": 2,
+    "blog_worthiness": 3
+  },
+  {
+    "item": {
+      "source": "hackernews",
+      "source_name": "Hacker News",
+      "title": "Tell HN: You can't ever change your Anthropic email",
+      "url": "https://news.ycombinator.com/item?id=51145835",
+      "authors": [
+        "azalemeth"
+      ],
+      "abstract": "I am sure this \"isn't news\" to many of you, but until my partner's mail provider locked her out of her account this morning I didn't realise that you cannot ever change your email associated with your Anthropic personal account. She has an active subscription with Claude and downloading / exporting information sends it to the (now inaccessible) email account. The helpful chatbot just says \"By design, it is not possible to change your email account on a personal subscription. Export your data, cancel the subscription and delete this account and then create and import data into a new one\". I cannot believe how user-hostile this is. Most providers let you have more than one address associated with an account precisely to mitigate against this problem. See, e.g.: https://support.claude.com/en/articles/8452276-how-do-i-change-the-email-address-associated-with-my-account > \"It's not possible to change the email address associated with your Claude account at this time.\"",
+      "published_date": "2027-01-01",
+      "tags": [
+        "hackernews"
+      ],
+      "organization": "",
+      "raw_metadata": {
+        "points": 407,
+        "num_comments": 267,
+        "hn_url": "https://news.ycombinator.com/item?id=51145835",
+        "object_id": "51145835"
+      }
+    },
+    "rule_score": 21.0,
+    "rule_reasons": [
+      "🔥 HN 爆紅: 407 points"
+    ],
+    "llm_score": 29,
+    "llm_reason": "帳號換信箱限制引發熱議，但缺乏生成式 AI 技術內容。",
+    "novelty": 1,
+    "impact": 5,
+    "trending": 16,
+    "practicality": 3,
+    "blog_worthiness": 4
+  },
+  {
+    "item": {
+      "source": "newsapi",
+      "source_name": "Lesswrong.com",
+      "title": "A task AGI RSI plan — LessWrong",
+      "url": "https://www.lesswrong.com/posts/iyuiYNBrcrbmvobaQ/a-task-agi-rsi-plan",
+      "authors": [
+        "lvwrence"
+      ],
+      "abstract": "1. Introduction\n 1. In this essay, I describe what I currently consider to be the best known practical-ish plan for technical AI alignment.[1] I chal…",
+      "published_date": "2026-12-31",
+      "tags": [
+        "newsapi"
+      ],
+      "organization": "",
+      "raw_metadata": {
+        "newsapi_source": "Lesswrong.com",
+        "published_at": "2026-12-31T05:47:01Z"
+      }
+    },
+    "rule_score": 20.0,
+    "rule_reasons": [
+      "🔥 熱門關鍵字: alignment",
+      "⚖️ 來源權重: newsapi +15"
+    ],
+    "llm_score": 30,
+    "llm_reason": "摘要僅提及對齊計畫，缺乏方法、結果與實作細節。",
+    "novelty": 4,
+    "impact": 5,
+    "trending": 12,
+    "practicality": 4,
+    "blog_worthiness": 5
+  },
+  {
+    "item": {
+      "source": "hackernews",
+      "source_name": "Hacker News",
+      "title": "Silicon Valley's obsession with AI looks a lot like religion (2024)",
+      "url": "https://thereader.mitpress.mit.edu/silicon-valleys-obsession-with-ai-looks-a-lot-like-religion/",
+      "authors": [
+        "kordlessagain"
+      ],
+      "abstract": "Silicon Valley’s Obsession With AI Looks a Lot Like Religion The tech world’s fixation on artificial intelligence has spawned beliefs and rituals that resemble religion — complete with digital deities, moral codes, and threats of damnation. A↑ A↓ Off Bright Dark Blues Gray BeeLine Reader uses subtle color gradients to help you read more efficiently. Listen to this article 15 15 0:00 While I was studying toward ordination as secular humanist clergy two decades ago, I had the fortune of meeting the late rabbi Sherwin Wine, a brilliant philosopher whom TIME magazine profiled as “the atheist rabbi” in 1967. He became my favorite teacher and mentor as I trained to serve communities of atheists and agnostics in ways that parallel how religious leaders typically minister to their congregations. Sherwin’s go-to line about technology was, “I’ve always said there is no God. I never said there wouldn’t be one in the future .” I heard his quip around 2002, and took it as generalized sarcasm about the state of technology and science fiction. Little did I know he’d had a premonition. This article is adapted from Greg Epstein’s book “ Tech Agnostic “ Take, for example, Way of the Future, an official AI-worshipping religion created by Anthony Levandowski, a former Google AI engineer who earned hundreds of millions of dollars as a leader in the development of autonomous vehicle technology. Levandowski went as far as filing all the requisite paperwork to register as a church with the IRS, telling the agency that the faith would focus on “the realization, acceptance, and worship of a Godhead based on Artificial Intelligence (AI) developed through computer hardware and software.” In a 2017 interview, Levandowski told Wired that “what is going to be created [as AI] will effectively be a god . . . not a god in the sense that it makes lightning or causes hurricanes. But if there is something a billion times smarter than the smartest human, what else are you going to call it?” Sentenced in 2020 to 18 months in prison for stealing trade secrets from Google, Levandowski was given a full pardon by Donald Trump on the last night of the Trump administration, at the encouragement of Peter Thiel, among others. He never served any prison time, and though he was forced to file for bankruptcy by a $179 million lawsuit from Google over intellectual property, Uber, which acquired his autonomous vehicle company, Otto, in 2016, paid off most or all these debts and left him with a substantial sum on top of that. Our computing culture has become so ubiquitous and insular, so devoted and devotional, that it repeatedly recycles the tropes of traditional religions. From 2018 to 2021 I tried numerous times to reach Levandowski for comment but never received a response. Perhaps that was related to his pivot back into mainstream tech conversations — a successful pivot, judging by Fortune magazine editor-in-chief Alyson Shontell’s tweet , with a self-aware not-so-humblebrag that her life was so hard because she was off to “gorgeous Aspen” for her publication’s “prestigious Brainstorm conference,” where she would interview “amazing founders” and “get a full life update” from Levandowski. That’s not the treatment one gets from upper-crust commentators while actively hawking the worship of an obscure AI divinity. In February 2021, Levandowski formally shut his church’s doors and gave its last $172,000+ to the NAACP Legal Defense Fund. But in November 2023 he announced a reboot of the religion, telling Bloomberg show AI IRL that a “couple thousand people” were joining him in a kind of worship of what he called “things that can see everything, be everywhere, know everything, and maybe help us and guide us in a way that normally you would call God.” And indeed, for a man who somehow escaped criminal liability for theft and walked away rich, despite none of his companies ever successfully putting self-driving cars on the road, a bit of faith in the presence and goodness of a divine spirit does seem oddly warranted. Way of the Future may have been the most formal attempt to organize a belief community around the fear of an all-powerful artificial divinity, but it is not the largest or most influential. That would be Roko’s Basilisk. In 2011, on the Internet forum LessWrong, an “online community for discussion of rationality . . . [including] decision theory, philosophy, self-improvement, cognitive science, psychology, artificial intelligence, game theory, metamathematics, logic, evolutionary psychology, economics, and the far future,” a poster named Roko devised a chilling hypothetical. Essentially (it’s complicated), when — not if — a superintelligent computer divinity emerges from current and ongoing efforts to create what machine learning engineers call “artificial general intelligence,” the tech deity will, per its programming, want to do as much as possible to benefit humans, the earth, and the long-term future of the universe. So far so good, but here’s the rub: The god that does not yet exist wants to exist, as soon as possible, so it can be more helpful. And so, to incentivize us all to make every effort to bring about said existence, it will arrange a kind of eternal Guantanamo Bay to forever torture anyone who fails to make such efforts to the maximum possible extent — even if all they did was hear this story and ignore it (as you absolutely should). In other words: AI hell. Right down to the need to convert every nonbeliever on earth. The Roko’s Basilisk concept caused such a stir among LessWrong’s almost entirely atheistic faithful that moderator and founder Eliezer Yudkowsky, a kind of prophetic hero for several groups of technologically oriented self-described rationalists, eventually banned discussion of the topic and scrubbed his site of its very mention, saying that Roko’s post and the ensuing dialogue “caused actual psychological damage to at least some readers.” The point here may be obvious, even painfully so: Our computing culture has become so ubiquitous and insular, so devoted and devotional, that it repeatedly recycles the tropes of traditional religions, because these are the patterns human beings evolved to deal with our anxieties about life, death, and the future. Our lives are painfully finite and contingent on countless factors far beyond our understanding, let alone our control, and we wish this were not so, because it is comforting to feel in charge of one’s own destiny. So we imagine that forces far beyond us are both subject to our logic and interested in our thoughts. I’m not sure whether it will surprise readers that there are multiple examples of otherwise respectable-seeming, ostensibly highly intelligent people, some of whom are even influential, who spend significant amounts of time discussing and (as far as I can tell) believing in vengeful, Old Testament–like future Gods. But it shouldn’t be a big surprise. For as long as humans have done much of anything, we’ve been, as the Princeton religion scholar Robert Orsi puts it, “in relationship” with Gods, angels, devils, spirits, or whatever supernatural beings have been most predominantly imagined at a given time and place. Or, as digital marketing executive and former Googler Adam Singer put it on Twitter : “Amusing that a bunch of people who spend entire day[s] on computers and worship code as religion think we’re in a computer simulation. Fascinating behavior, remember when people who worked outside all day thought [Ra], the sun god was in charge? No one is breaking any new ground here.” Still, one problem you might have with my calling Way of the Future or Roko “literal” examples of formal religious belief made manifest in and of tech culture is that perhaps many who imagine such scenarios do so with tongues in cheeks. It’s not like they believe that godlike AI and the God of the Bible, or similar, are one and the same.\n\n(422 points, 367 comments on Hacker News)",
+      "published_date": "2027-01-01",
+      "tags": [
+        "hackernews"
+      ],
+      "organization": "",
+      "raw_metadata": {
+        "points": 422,
+        "num_comments": 367,
+        "hn_url": "https://news.ycombinator.com/item?id=51147543",
+        "object_id": "51147543"
+      }
+    },
+    "rule_score": 21.0,
+    "rule_reasons": [
+      "🔥 HN 爆紅: 422 points"
+    ],
+    "llm_score": 21,
+    "llm_reason": "討論 AI 信仰現象且社群熱烈，但屬舊文，缺乏技術內容。",
+    "novelty": 1,
+    "impact": 3,
+    "trending": 14,
+    "practicality": 0,
+    "blog_worthiness": 3
+  }
+]
